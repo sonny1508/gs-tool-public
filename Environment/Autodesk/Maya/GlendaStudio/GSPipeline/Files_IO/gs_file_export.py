@@ -1,57 +1,47 @@
-"""
-GS File Exporter - FBX export for artists, as one file or one file per object.
-
-PySide2 (Maya 2022) / PySide6 (Maya 2026) window. GSPipeline runs this file
-with __name__ == '__main__', which opens the window.
-"""
+# -*- coding: utf-8 -*-
+"""GSPipeline panel > File I/O > Export: FBX export for artists, as one file or one file per object."""
 
 import contextlib
-import html
 import os
 import sys
+import traceback
 
 import maya.cmds as cmds
-import maya.OpenMayaUI as omui
 
-try:                                    # Maya 2025+
-    from PySide6 import QtCore, QtWidgets
-    from shiboken6 import wrapInstance
-    QT_BINDING = "PySide6"
-except ImportError:                     # Maya 2022-2024
-    from PySide2 import QtCore, QtWidgets
-    from shiboken2 import wrapInstance
-    QT_BINDING = "PySide2"
-
-# GSPipeline launches tools by exec'ing scripts, so _core is not on sys.path.
-# Put it there once, the same way 02_Normals reaches gs_normal_core.
-_CORE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '_core')
+_CORE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "_core")
 if _CORE not in sys.path:
     sys.path.append(_CORE)
 
-import gs_fbx  # noqa: E402  (must follow the sys.path setup)
+import gs_fbx  # noqa: E402
+from gs_qt import QtCore, QtWidgets, maya_main_window  # noqa: E402
 
-# The FBX preset this tool exports with. gs_fbx resets the plug-in before
-# applying it, so settings left behind by another tool can no longer leak in.
-FBX_PRESET = 'asset'
+from gs_panel.framework import (Group, Section, Tab, big_button, button_pair,  # noqa: E402
+                                field_label)
+
+# gs_fbx resets the plug-in before applying it, so settings left behind by
+# another tool can't leak in.
+FBX_PRESET = "asset"
 
 # Name the surviving UV set gets when "Keep UVChannel2 only" is on.
 UV2_NAME = "UVChannel2"
-
-OBJECT_NAME = "GSFileExporterWindow"
 
 # optionVars that remember the artist's settings between sessions.
 _OPT_PREFIX = "gs_file_export_"
 
 
 def _short(path):
-    return path.split('|')[-1]
+    return path.split("|")[-1]
+
+
+def _plural(count, one, many):
+    return "{} {}".format(count, one if count == 1 else many)
 
 
 # ---------------------------------------------------------------------------
 # Gathering
 # ---------------------------------------------------------------------------
 # Every function below takes `log(message, level="info")`; level is one of
-# info / ok / warn / error and only changes how the window colours the line.
+# info / ok / warn / error, or detail for lines shown only in a verbose log.
 
 def collect(export_all, log):
     """
@@ -61,50 +51,33 @@ def collect(export_all, log):
     scene); mesh_objects are the full paths of every mesh transform in or
     under them. Returns None, after logging why, when there is nothing to do.
     """
-    if export_all:
-        log("Gathering all mesh objects in the scene...")
-        roots = cmds.ls(type="transform", long=True)
-    else:
-        log("Gathering selected mesh objects...")
-        roots = cmds.ls(selection=True, long=True)
-
+    roots = cmds.ls(type="transform", long=True) if export_all else cmds.ls(selection=True, long=True)
     if not roots:
-        log("Nothing selected." if not export_all else "No objects found in the scene.", "warn")
+        log("No objects in the scene." if export_all else "Select what to export first.", "warn")
         return None
 
-    # Process groups to get all mesh objects (without inheriting names)
     mesh_objects = []
     for obj_path in roots:
-        # Check if the selected object is itself a mesh
         if cmds.objectType(obj_path, isType="transform"):
-            shapes = cmds.listRelatives(obj_path, shapes=True, fullPath=True, type="mesh")
-            if shapes:
+            if cmds.listRelatives(obj_path, shapes=True, fullPath=True, type="mesh"):
                 mesh_objects.append(obj_path)
-
-        # Find all mesh children but keep their full paths
         children = cmds.listRelatives(obj_path, allDescendents=True, fullPath=True, type="transform") or []
         for child_path in children:
-            shapes = cmds.listRelatives(child_path, shapes=True, fullPath=True, type="mesh")
-            if shapes and child_path not in mesh_objects:
+            if (cmds.listRelatives(child_path, shapes=True, fullPath=True, type="mesh")
+                    and child_path not in mesh_objects):
                 mesh_objects.append(child_path)
 
-    # Report groups that only contribute through their children
-    group_objects = []
+    if not mesh_objects:
+        log("No meshes to export.", "warn")
+        return None
+
+    log("{} from the {}.".format(_plural(len(mesh_objects), "mesh", "meshes"),
+                                 "scene" if export_all else "selection"), "detail")
     for obj_path in roots:
         if obj_path not in mesh_objects:
             children = cmds.listRelatives(obj_path, allDescendents=True, fullPath=True, type="transform") or []
-            if any(child_path in mesh_objects for child_path in children):
-                group_objects.append(_short(obj_path))
-
-    if group_objects:
-        log("Groups processed for their children:")
-        for obj in group_objects:
-            log("  - {}".format(obj))
-
-    if not mesh_objects:
-        log("No mesh objects to export.", "warn")
-        return None
-
+            if any(child in mesh_objects for child in children):
+                log("Group {}: its meshes are exported.".format(_short(obj_path)), "detail")
     return roots, mesh_objects
 
 
@@ -139,7 +112,7 @@ def _keep_uv2_only(mesh_objects, state, log):
     the whole thing once the export is written. Sets state["changed"] before
     the first edit, so a failure part-way through still gets undone.
     """
-    moved = single = empty = 0
+    no_uvs = moved = single = 0
     seen = set()
     for obj_path in mesh_objects:
         shapes = cmds.listRelatives(obj_path, shapes=True, noIntermediate=True,
@@ -151,8 +124,7 @@ def _keep_uv2_only(mesh_objects, state, log):
 
             uv_sets = cmds.polyUVSet(shape, query=True, allUVSets=True) or []
             if not uv_sets:
-                empty += 1
-                log("  {} has no UV sets, left as-is.".format(_short(obj_path)), "warn")
+                no_uvs += 1
                 continue
 
             state["changed"] = True
@@ -162,16 +134,16 @@ def _keep_uv2_only(mesh_objects, state, log):
                 moved += 1
             else:
                 single += 1
-
             cmds.polyUVSet(shape, currentUVSet=True, uvSet=first)
             for uv_set in uv_sets[1:]:
                 cmds.polyUVSet(shape, delete=True, uvSet=uv_set)
             if first != UV2_NAME:
                 cmds.polyUVSet(shape, rename=True, uvSet=first, newUVSet=UV2_NAME)
 
-    log("Kept {} only: {} meshes from UV set 2, {} with a single UV set kept as-is{}.".format(
-        UV2_NAME, moved, single,
-        ", {} without UVs".format(empty) if empty else ""))
+    if no_uvs:
+        log("{} no UVs, exported without.".format(_plural(no_uvs, "mesh has", "meshes have")), "warn")
+    log("{} only: {} from UV set 2, {} with one UV set kept as it is.".format(
+        UV2_NAME, _plural(moved, "mesh", "meshes"), single), "detail")
 
 
 @contextlib.contextmanager
@@ -194,19 +166,18 @@ def _uv2_only(mesh_objects, enabled, log):
         yield
     finally:
         cmds.undoInfo(closeChunk=True)
-        # Only undo when the chunk actually holds our edits - undoing an
-        # empty chunk would undo the artist's previous action instead.
+        # Only undo when the chunk holds our edits: undoing an empty chunk
+        # would undo the artist's previous action instead.
         if state["changed"]:
             cmds.undo()
-            log("Original UV sets restored.")
 
 
 def uv2_allowed(log):
     """The UV2 option needs undo to put the scene back afterwards."""
-    if cmds.undoInfo(q=True, state=True):
+    if cmds.undoInfo(query=True, state=True):
         return True
-    log("Undo is disabled in this scene, so the original UV sets could not be "
-        "restored after export. Turn undo on, or untick '{} only'.".format(UV2_NAME), "error")
+    log("Undo is off in this scene, so the UV sets couldn't be put back after export. "
+        "Turn undo on, or untick '{} only'.".format(UV2_NAME), "error")
     return False
 
 
@@ -215,22 +186,14 @@ def uv2_allowed(log):
 # ---------------------------------------------------------------------------
 
 def _export(file_path, log):
-    label = os.path.basename(file_path)
     try:
         gs_fbx.export_selection(file_path, preset=FBX_PRESET)
-        log("Exported: {}".format(label), "ok")
+        log("Wrote {}".format(file_path), "detail")
         return True
-    except Exception as e:
-        log("Error exporting {}: {}".format(label, str(e)), "error")
+    except Exception:
+        traceback.print_exc()
+        log("Couldn't write {}.".format(os.path.basename(file_path)), "error")
         return False
-
-
-def _log_settings(uv2_only, log):
-    log("")
-    log("Export settings: FBX 2020, Z up, centimeters, smoothing groups.")
-    log("Excluded: animation, cameras, lights, audio, embedded media.")
-    if uv2_only:
-        log("UVs: {} only.".format(UV2_NAME))
 
 
 @contextlib.contextmanager
@@ -245,27 +208,34 @@ def _keep_selection():
             cmds.select(clear=True)
 
 
+def _log_settings(log):
+    log("FBX preset '{}': FBX 2020, Z up, centimeters, smoothing groups; no animation, "
+        "cameras, lights, audio or embedded media.".format(FBX_PRESET), "detail")
+
+
 def export_single(collected, export_all, file_path, uv2_only, log):
     """Export everything collected together into one FBX file."""
     roots, mesh_objects = collected
+    _log_settings(log)
 
     # Selecting the roots with their hierarchy keeps the groups in the file.
     if export_all:
         roots = _top_parents(mesh_objects)
 
-    log("Exporting {} mesh objects to: {}".format(len(mesh_objects), file_path))
     with _keep_selection():
         with _uv2_only(mesh_objects, uv2_only, log):
             cmds.select(roots, hierarchy=True, replace=True)
             ok = _export(file_path, log)
 
-    log("Export complete." if ok else "Export failed.", "ok" if ok else "error")
-    _log_settings(uv2_only, log)
+    if ok:
+        log("Exported {} to {}.".format(_plural(len(mesh_objects), "mesh", "meshes"),
+                                         os.path.basename(file_path)), "ok")
 
 
 def export_separate(collected, export_all, export_folder, by_parent, uv2_only, log):
     """Export one FBX file per mesh (or per top-level parent) into a folder."""
     roots, mesh_objects = collected
+    _log_settings(log)
 
     with _keep_selection():
         with _uv2_only(mesh_objects, uv2_only, log):
@@ -273,11 +243,8 @@ def export_separate(collected, export_all, export_folder, by_parent, uv2_only, l
                 # Everything mode: one file per top-level parent. Selection
                 # mode: the selected objects are the parents.
                 items = _top_parents(mesh_objects) if export_all else roots
-                log("Exporting {} parents to: {}".format(len(items), export_folder))
             else:
                 items = mesh_objects
-                log("Exporting {} individual mesh objects to: {}".format(len(items), export_folder))
-
             done = 0
             for path in items:
                 cmds.select(path, hierarchy=by_parent, replace=True)
@@ -286,25 +253,20 @@ def export_separate(collected, export_all, export_folder, by_parent, uv2_only, l
 
     failed = len(items) - done
     if failed:
-        log("Export finished: {} written, {} failed.".format(done, failed), "error")
+        log("{} written, {} failed. The Script Editor says why.".format(
+            _plural(done, "file", "files"), failed), "error")
     else:
-        log("Export complete: {} files written.".format(done), "ok")
-    _log_settings(uv2_only, log)
+        log("Exported {} to {}.".format(_plural(done, "file", "files"), export_folder), "ok")
 
 
 # ---------------------------------------------------------------------------
-# Window
+# Tab
 # ---------------------------------------------------------------------------
-
-def _maya_main_window():
-    pointer = omui.MQtUtil.mainWindow()
-    return wrapInstance(int(pointer), QtWidgets.QWidget)
-
 
 def _opt_get(name, default):
     key = _OPT_PREFIX + name
     if cmds.optionVar(exists=key):
-        return cmds.optionVar(q=key)
+        return cmds.optionVar(query=key)
     return default
 
 
@@ -316,45 +278,40 @@ def _opt_set(name, value):
         cmds.optionVar(intValue=(key, int(value)))
 
 
-class ExporterWindow(QtWidgets.QDialog):
+class ExportTab(QtWidgets.QWidget):
 
-    LOG_COLOURS = {"ok": "#7ec87e", "warn": "#e0b64c", "error": "#e06c6c"}
-
-    def __init__(self, parent=None):
-        super(ExporterWindow, self).__init__(parent or _maya_main_window())
-        self.setObjectName(OBJECT_NAME)
-        self.setWindowTitle("GS File Exporter")
-        self.setWindowFlags(self.windowFlags() | QtCore.Qt.Tool)
-        self.setAttribute(QtCore.Qt.WA_DeleteOnClose)
+    def __init__(self, log):
+        super(ExportTab, self).__init__()
+        self.log = log
         self._build()
         self._load_settings()
-        self.resize(560, 520)
-        self.setMinimumWidth(460)
+        log.set_hint("Pick what to export, then One FBX or Separate FBXs.")
 
-    # -- layout -------------------------------------------------------------
+    # -- layout --------------------------------------------------------------
     def _build(self):
         root = QtWidgets.QVBoxLayout(self)
-        root.setContentsMargins(10, 10, 10, 10)
-        root.setSpacing(10)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(6)
 
-        # Settings shared by both export buttons. A form layout keeps the
-        # labels right-aligned in one column and the fields in another.
-        settings_box = QtWidgets.QGroupBox("Settings")
-        form = QtWidgets.QFormLayout(settings_box)
-        form.setLabelAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
+        settings_card = Section("Settings", "export_settings", "What gets exported, and where.")
+        form = QtWidgets.QFormLayout()
+        settings_card.body_layout.addLayout(form)
+        form.setLabelAlignment(QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter)
         form.setFieldGrowthPolicy(QtWidgets.QFormLayout.AllNonFixedFieldsGrow)
-        form.setHorizontalSpacing(12)
-        form.setVerticalSpacing(8)
+        form.setHorizontalSpacing(8)
+        form.setVerticalSpacing(6)
 
         dir_row = QtWidgets.QHBoxLayout()
         dir_row.setSpacing(4)
         self.dir_edit = QtWidgets.QLineEdit()
-        self.dir_edit.setPlaceholderText("Folder for separate FBXs (also where 'One FBX' starts)")
+        self.dir_edit.setPlaceholderText("Folder for separate FBXs")
+        self.dir_edit.setToolTip("Where Separate FBXs go, and where One FBX starts browsing.")
+        self.dir_edit.editingFinished.connect(self._save_settings)
         dir_row.addWidget(self.dir_edit, 1)
         browse_button = QtWidgets.QPushButton("Browse...")
-        browse_button.clicked.connect(self._on_browse)
+        browse_button.clicked.connect(lambda *_args: self._on_browse())
         dir_row.addWidget(browse_button)
-        form.addRow("Export To:", dir_row)
+        form.addRow(field_label("Export To"), dir_row)
 
         mode_row = QtWidgets.QHBoxLayout()
         mode_row.setSpacing(16)
@@ -367,61 +324,36 @@ class ExporterWindow(QtWidgets.QDialog):
         mode_row.addWidget(self.selection_radio)
         mode_row.addWidget(self.everything_radio)
         mode_row.addStretch(1)
-        form.addRow("Export:", mode_row)
+        form.addRow(field_label("Export"), mode_row)
 
         self.uv2_check = QtWidgets.QCheckBox("Keep {} only".format(UV2_NAME))
         self.uv2_check.setToolTip(
             "Export only the 2nd UV set (by position), renamed {}.\n"
             "Your scene is left untouched.".format(UV2_NAME))
-        form.addRow("UVs:", self.uv2_check)
+        form.addRow(field_label("UVs"), self.uv2_check)
+        root.addWidget(settings_card)
 
-        root.addWidget(settings_box)
-
-        # The two exports, in two equal columns.
-        export_box = QtWidgets.QGroupBox("Export")
-        grid = QtWidgets.QGridLayout(export_box)
-        grid.setHorizontalSpacing(8)
-        grid.setVerticalSpacing(6)
-        grid.setColumnStretch(0, 1)
-        grid.setColumnStretch(1, 1)
-
-        self.one_button = self._big_button(
-            "Export as ONE FBX", "All meshes into a single FBX file. Asks for a file name.")
-        self.one_button.clicked.connect(self._on_export_one)
-        grid.addWidget(self.one_button, 0, 0)
-
-        self.separate_button = self._big_button(
-            "Export SEPARATE FBXs", "One FBX per object, written to the Export To folder.")
-        self.separate_button.clicked.connect(self._on_export_separate)
-        grid.addWidget(self.separate_button, 0, 1)
-
+        # The two exports, in two equal columns. The card title is the verb.
+        export_card = Section("Export", "export_actions")
+        export_layout = export_card.body_layout
+        self.one_button = big_button(
+            "One FBX", "All meshes into a single FBX file. Asks for a file name.")
+        self.separate_button = big_button(
+            "Separate FBXs", "One FBX per mesh, written to the Export To folder.")
+        self.one_button.clicked.connect(lambda *_args: self._guarded(self._on_export_one))
+        self.separate_button.clicked.connect(lambda *_args: self._guarded(self._on_export_separate))
+        export_layout.addLayout(button_pair(self.one_button, self.separate_button))
         self.by_parent_check = QtWidgets.QCheckBox("Group by top-level parent")
         self.by_parent_check.setToolTip(
-            "One FBX per parent (with all its children) instead of one per mesh.")
-        grid.addWidget(self.by_parent_check, 1, 1)
+            "Separate FBXs: one per parent, with all its children, instead of one per mesh.")
+        self.by_parent_check.toggled.connect(lambda *_args: self._save_settings())
+        by_parent_row = QtWidgets.QHBoxLayout()
+        by_parent_row.addStretch(1)
+        by_parent_row.addWidget(self.by_parent_check, 1)
+        export_layout.addLayout(by_parent_row)
+        root.addWidget(export_card)
 
-        root.addWidget(export_box)
-
-        # Log fills whatever height is left.
-        log_box = QtWidgets.QGroupBox("Log")
-        log_layout = QtWidgets.QVBoxLayout(log_box)
-        self.log_view = QtWidgets.QPlainTextEdit()
-        self.log_view.setReadOnly(True)
-        self.log_view.setLineWrapMode(QtWidgets.QPlainTextEdit.NoWrap)
-        log_layout.addWidget(self.log_view)
-        root.addWidget(log_box, 1)
-
-    @staticmethod
-    def _big_button(text, tooltip):
-        button = QtWidgets.QPushButton(text)
-        button.setToolTip(tooltip)
-        button.setMinimumHeight(36)
-        font = button.font()
-        font.setBold(True)
-        button.setFont(font)
-        return button
-
-    # -- settings -----------------------------------------------------------
+    # -- settings ------------------------------------------------------------
     def _load_settings(self):
         self.dir_edit.setText(_opt_get("dir", ""))
         (self.everything_radio if _opt_get("everything", 0) else self.selection_radio).setChecked(True)
@@ -434,33 +366,33 @@ class ExporterWindow(QtWidgets.QDialog):
         _opt_set("uv2", self.uv2_check.isChecked())
         _opt_set("by_parent", self.by_parent_check.isChecked())
 
-    # -- log ----------------------------------------------------------------
-    def log(self, message, level="info"):
-        colour = self.LOG_COLOURS.get(level)
-        if colour:
-            self.log_view.appendHtml('<span style="color:{}">{}</span>'.format(
-                colour, html.escape(message)))
-        else:
-            self.log_view.appendPlainText(message)
-        # Paint now, so long exports show progress rather than a frozen log.
-        self.log_view.repaint()
+    # -- actions -------------------------------------------------------------
+    def _guarded(self, action):
+        cmds.waitCursor(state=True)
+        try:
+            action()
+        except Exception:
+            traceback.print_exc()
+            self.log("Export failed. The Script Editor says why.", "error")
+        finally:
+            cmds.waitCursor(state=False)
 
-    # -- actions ------------------------------------------------------------
     def _export_folder(self):
         folder = self.dir_edit.text().strip()
         return folder if folder and os.path.isdir(folder) else ""
 
     def _begin(self):
         """Common start of both exports; returns the collected meshes or None."""
-        self.log_view.clear()
+        self.log.clear()
         self._save_settings()
         if self.uv2_check.isChecked() and not uv2_allowed(self.log):
             return None
         return collect(self.everything_radio.isChecked(), self.log)
 
     def _on_browse(self):
+        # Parented to Maya, not the tab, so the dialog doesn't take on the panel's theme.
         folder = QtWidgets.QFileDialog.getExistingDirectory(
-            self, "Select Export Folder", self._export_folder())
+            maya_main_window(), "Select Export Folder", self._export_folder())
         if folder:
             self.dir_edit.setText(os.path.normpath(folder))
             self._save_settings()
@@ -471,12 +403,12 @@ class ExporterWindow(QtWidgets.QDialog):
             return
 
         # Start the save dialog in the Export To folder, named after the scene.
-        scene = cmds.file(q=True, sceneName=True, shortName=True)
+        scene = cmds.file(query=True, sceneName=True, shortName=True)
         default_name = "{}.fbx".format(os.path.splitext(scene)[0] if scene else "export")
         start = os.path.join(self._export_folder(), default_name)
 
         file_path, _ = QtWidgets.QFileDialog.getSaveFileName(
-            self, "Export as One FBX", start, "FBX (*.fbx)")
+            maya_main_window(), "Export as One FBX", start, "FBX (*.fbx)")
         if not file_path:
             self.log("Export canceled.", "warn")
             return
@@ -489,8 +421,8 @@ class ExporterWindow(QtWidgets.QDialog):
     def _on_export_separate(self):
         folder = self._export_folder()
         if not folder:
-            self.log_view.clear()
-            self.log("Pick a valid Export To folder first.", "warn")
+            self.log.clear()
+            self.log("Pick an Export To folder first.", "warn")
             return
 
         collected = self._begin()
@@ -501,14 +433,4 @@ class ExporterWindow(QtWidgets.QDialog):
                         self.by_parent_check.isChecked(), self.uv2_check.isChecked(), self.log)
 
 
-def show():
-    for widget in _maya_main_window().findChildren(QtWidgets.QDialog, OBJECT_NAME):
-        widget.close()
-        widget.deleteLater()
-    window = ExporterWindow()
-    window.show()
-    return window
-
-
-if __name__ == "__main__":
-    show()
+GROUP = Group("Export", (Tab("Export", ExportTab),))

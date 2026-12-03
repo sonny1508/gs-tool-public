@@ -6,6 +6,9 @@ Defines exactly which tools appear in the GSPipeline menu/shelf, their order,
 their display names, and their icons. Nothing is inferred from filenames - if a
 script is not listed here, it is not loaded.
 
+Tools that have moved into the GSPipeline panel (gs_panel; File I/O so far) are
+not listed: the panel is their only way in.
+
 Project tools go in Projects/project_config.py, never here.
 
 Structure
@@ -15,7 +18,7 @@ TOOLS is a list of entries. Each entry is one of:
   * A GROUP - a (label, children) tuple. It becomes a submenu. Children is
     itself a list of entries, so groups can nest to any depth:
 
-        GSPipeline > 05 Review > LOD Checker
+        GSPipeline > 04 Review > LOD Checker
 
   * A TOOL - a dict:
 
@@ -23,7 +26,7 @@ TOOLS is a list of entries. Each entry is one of:
             "name":   "LOD Checker",                            # menu/shelf label
             "script": "Review/LOD_Checker/LOD_Checker_UI.py",   # relative to this folder
             "icon":   "LOD_Checker_Icon.png",                   # optional; in Icons/, omit for default
-            "hotkey": "Ctrl+Shift+G",                           # optional; see below
+            "hotkey": "Ctrl+Alt+L",                             # optional; see below
         }
 
 Both name and icon are explicit. Icons live in the Icons/ folder next to this
@@ -53,14 +56,7 @@ TOOLS = [
         {"name": "UV Shell Scaler",            "script": "UV/uv-shell-scaler/uv-shell-scaler.py"},
     ]),
 
-    ("04 Files I/O", [
-        {"name": "GS File Export",   "script": "Files_IO/gs_file_export.py",   "icon": "GS_File_Export_Icon.png"},
-        # Ctrl+Shift+G: free in Maya 2022 and 2026; the same key Blender's GS Pipeline uses.
-        {"name": "GS File Transfer", "script": "Files_IO/gs_file_transfer.py", "icon": "GS_File_Transfer_Icon.png",
-         "hotkey": "Ctrl+Shift+G"},
-    ]),
-
-    ("05 Review", [
+    ("04 Review", [
         {"name": "LOD Checker",   "script": "Review/LOD_Checker/LOD_Checker_UI.py",     "icon": "LOD_Checker_Icon.png"},
         {"name": "Model Checker", "script": "Review/Model_Checker/modelChecker_UI.py", "icon": "Model_Checker_Icon.png"},
     ]),

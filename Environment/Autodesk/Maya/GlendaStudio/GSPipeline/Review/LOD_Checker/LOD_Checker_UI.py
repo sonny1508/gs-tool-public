@@ -195,7 +195,7 @@ class LODCheckerWindow(QtWidgets.QDialog):
 
         self.switch_button = QtWidgets.QPushButton("SWITCH")
         self.switch_button.setFixedHeight(40)
-        gs_style.style_button(self.switch_button, gs_style.STUDIO_ORANGE)
+        gs_style.style_button(self.switch_button, gs_style.STUDIO_RED)
         self.switch_button.clicked.connect(self._on_switch)
         root.addWidget(self.switch_button)
 
