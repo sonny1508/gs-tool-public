@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """
-GS File Transfer - move an FBX between DCCs, either through this machine's temp
+GS File Transfer - move an FBX between DCCs, either through this user's tools
 folder (Local) or through the studio share (Server).
 
 The 3ds Max side of the tool Maya (GSPipeline/Files_IO/gs_file_transfer.py) and
 Blender (GS_Pipeline/file_io/file_transfer) also have. The folders and file
 names below are a contract between the three; change all three or none:
 
-  Local   one shared file per machine, whichever DCC wrote it or reads it:
-          %TEMP%\\GSPipeline\\FileTransferFbx\\transfer.fbx (All), or one
+  Local   one shared file per user, whichever DCC wrote it or reads it:
+          %LOCALAPPDATA%\\GSApplication\\GSPipeline\\FileTransferFbx\\transfer.fbx (All), or one
           <object>.fbx per mesh in its individual\\ folder (Individual,
           shelved for now: see INDIVIDUAL_MODE).
   Server  \\\\192.168.1.210\\Temp\\GSPipeline\\FileTransferFbx\\<sender>\\
@@ -29,7 +29,6 @@ import glob
 import html
 import os
 import sys
-import tempfile
 import time
 import traceback
 
@@ -54,7 +53,8 @@ WINDOW_TITLE = "GS File Transfer"
 # ---------------------------------------------------------------------------
 # Locations and names (the contract with the Maya and Blender tools)
 # ---------------------------------------------------------------------------
-LOCAL_DIR = os.path.join(tempfile.gettempdir(), "GSPipeline", "FileTransferFbx")
+_LOCAL_APPDATA = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
+LOCAL_DIR = os.path.join(_LOCAL_APPDATA, "GSApplication", "GSPipeline", "FileTransferFbx")
 LOCAL_DIR_INDIVIDUAL = os.path.join(LOCAL_DIR, "individual")
 LOCAL_FILE = os.path.join(LOCAL_DIR, "transfer.fbx")
 

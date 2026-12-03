@@ -4,7 +4,8 @@ import / export settings.
 Folders and file names are a contract with the Maya and 3ds Max sides of GS
 File Transfer. Change them in all three tools or not at all:
 
-- Local: one shared file per machine, ``%TEMP%\\GSPipeline\\FileTransferFbx\\transfer.fbx``,
+- Local: one shared file per user,
+  ``%LOCALAPPDATA%\\GSApplication\\GSPipeline\\FileTransferFbx\\transfer.fbx``,
   whichever application wrote it, and one ``<object>.fbx`` per mesh in its
   ``individual`` subfolder.
 - Server: ``<sender>_to_<receiver>.fbx`` in the sender's folder, and the
@@ -17,14 +18,13 @@ from __future__ import annotations
 
 import getpass
 import os
-import tempfile
 
 
 # ===== GLOBAL FBX SETTINGS CONFIGURATION =====
 username = getpass.getuser()
-temp_dir = tempfile.gettempdir()
+_LOCAL_APPDATA = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
 
-LOCAL_DIR = os.path.join(temp_dir, "GSPipeline", "FileTransferFbx")
+LOCAL_DIR = os.path.join(_LOCAL_APPDATA, "GSApplication", "GSPipeline", "FileTransferFbx")
 LOCAL_DIR_INDIVIDUAL = os.path.join(LOCAL_DIR, "individual")
 LOCAL_STEM = "transfer"  # Merge mode: LOCAL_DIR\transfer.fbx. Individual files carry no stem.
 

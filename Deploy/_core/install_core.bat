@@ -96,4 +96,17 @@ if %ERRORLEVEL% GEQ 8 (
 )
 
 echo [OK] Synced "%~1" -^> "%DST%"
+
+:: Stamp which tools release this user has (the DCCs read it at start). The share has the
+:: VERSION install_server.bat wrote; a working copy has none, so it stamps "dev".
+:: From USERPROFILE, not LOCALAPPDATA, so a wrapper that sets USERPROFILE stamps that user.
+if not defined GS_NO_STAMP (
+    set "STAMP=%USERPROFILE%\AppData\Local\GSApplication\GSPipeline"
+    if not exist "!STAMP!\" mkdir "!STAMP!" 2>nul
+    if exist "%ROOT%\VERSION" (
+        copy /y "%ROOT%\VERSION" "!STAMP!\VERSION" >nul
+    ) else (
+        >"!STAMP!\VERSION" echo dev
+    )
+)
 endlocal & exit /b 0

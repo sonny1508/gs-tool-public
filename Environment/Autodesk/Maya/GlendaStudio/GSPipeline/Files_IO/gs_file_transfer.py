@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 """
 GSPipeline panel > File I/O > Transfer: move an FBX between DCCs, either through
-this machine's temp folder (Local) or through the studio share (Server).
+this user's tools folder (Local) or through the studio share (Server).
 
-Local is one shared file per machine, %TEMP%\\GSPipeline\\FileTransferFbx\\transfer.fbx,
-whichever DCC wrote it or reads it - the same path the Blender and 3ds Max tools
-use. Server files name only the two artists: [sender]_to_[receiver].fbx, in the
-sender's folder. The tab shows those files with when they were written, so a
+Local is one shared file per user,
+%LOCALAPPDATA%\\GSApplication\\GSPipeline\\FileTransferFbx\\transfer.fbx, whichever DCC
+wrote it or reads it - the same path the Blender and 3ds Max tools use. Server files
+name only the two artists: [sender]_to_[receiver].fbx, in the sender's folder. The tab shows those files with when they were written, so a
 stale one is obvious before it is imported.
 
 All FBX settings live in _core/gs_fbx.py (the 'transfer' preset), shared with
@@ -18,7 +18,6 @@ import datetime
 import getpass
 import os
 import sys
-import tempfile
 import time
 import traceback
 
@@ -29,6 +28,7 @@ if _CORE not in sys.path:
     sys.path.append(_CORE)
 
 import gs_fbx  # noqa: E402
+import gs_paths  # noqa: E402
 import gs_usage  # noqa: E402
 from gs_qt import QtCore, QtWidgets, run_in_thread  # noqa: E402
 
@@ -49,7 +49,7 @@ USER_CSV = r"\\192.168.1.210\Pipeline\Library\Data\Data_Computer_Update.csv"
 CSV_USER_COLUMN = "User"
 
 # Local hand-off, shared with the Blender and 3ds Max tools.
-LOCAL_SUBFOLDERS = ("GSPipeline", "FileTransferFbx")
+LOCAL_FOLDER = "FileTransferFbx"
 LOCAL_FILENAME = "transfer"
 
 # Import options: (optionVar, label, default, tooltip). Remembered between sessions.
@@ -155,7 +155,7 @@ def current_user():
 
 
 def local_file():
-    return os.path.join(tempfile.gettempdir(), *(LOCAL_SUBFOLDERS + (LOCAL_FILENAME + FILE_EXTENSION,)))
+    return gs_paths.user_data_dir(LOCAL_FOLDER, LOCAL_FILENAME + FILE_EXTENSION)
 
 
 def server_file(sender, receiver):
