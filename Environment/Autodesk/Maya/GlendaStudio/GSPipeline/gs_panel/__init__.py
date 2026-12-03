@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-The GSPipeline panel: one dockable panel for the studio tools, docked at the
-left of Maya's main window. Artists can drag its tab out to float it, or dock it
-anywhere else, and Maya remembers where.
+The GSPipeline panel: one panel for the studio tools, docked at the left of
+Maya's main window. It can be moved to another dock, but it never stays
+floating: opening it docks a floating panel back on the left, since a floating
+one couldn't be docked back where it was (Sonny, 2026-12-03).
 
     import gs_panel
     gs_panel.toggle()                       # Ctrl+Shift+G
@@ -101,6 +102,22 @@ def _watch():
     cmds.workspaceControl(CONTROL, edit=True, visibleChangeCommand=_ensure_filled)
 
 
+def _dock_if_floating():
+    """Dock a floating panel back at the left of the main window."""
+    try:
+        if cmds.workspaceControl(CONTROL, query=True, floating=True):
+            cmds.workspaceControl(CONTROL, edit=True, dockToMainWindow=("left", False))
+    except Exception:
+        traceback.print_exc()
+        cmds.warning("[GSPipeline] Couldn't dock the panel back. "
+                     "Windows > Workspaces > Reset Current puts it back.")
+
+
+def _after_launch():
+    _dock_if_floating()
+    _ensure_filled()
+
+
 def restore():
     """The control's uiScript: build the panel into the control Maya is restoring."""
     try:
@@ -110,12 +127,14 @@ def restore():
     except Exception:
         traceback.print_exc()
         cmds.warning("[GSPipeline] Couldn't restore the panel, see the Script Editor.")
-    # Maya may still be laying out its saved workspace: check again once it is idle.
-    maya.utils.executeDeferred(_ensure_filled)
+    # Maya may still be laying out its saved workspace: dock it and check it once
+    # Maya is idle.
+    maya.utils.executeDeferred(_after_launch)
 
 
 def show(category=None, group=None, tab=None, source=None):
-    """Open the panel (docked left the first time), on the given tab if one is named.
+    """Open the panel (docked left the first time, and whenever it was left
+    floating), on the given tab if one is named.
 
     `source` (menu, shelf, hotkey) is set when an artist opened it, and reports the use.
     """
@@ -123,6 +142,7 @@ def show(category=None, group=None, tab=None, source=None):
         gs_usage.record("pipeline_panel", LABEL, source)
     if cmds.workspaceControl(CONTROL, exists=True):
         cmds.workspaceControl(CONTROL, edit=True, restore=True)
+        _dock_if_floating()
         control = _control()
         panel = _panel_in(control) or _fill(control)
     else:
