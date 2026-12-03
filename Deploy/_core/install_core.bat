@@ -18,9 +18,7 @@
 ::  mirror: the destination becomes an exact copy of the source, and files that are
 ::  gone from the source are DELETED. Only for folders the studio owns outright
 ::  (e.g. Documents\maya\GlendaStudio). Refused unless source and destination have
-::  the same folder name, so a typo can't wipe a parent folder. A caller can set
-::  MIRROR_KEEP to file names that are never copied or deleted (files that only
-::  exist at the destination, like share-only shelves).
+::  the same folder name, so a typo can't wipe a parent folder.
 ::
 ::  The GSTools root is resolved by walking up from THIS file's own location until a
 ::  folder containing an "Environment" subfolder is found, so wrappers never need to
@@ -81,7 +79,6 @@ if /I "%~3"=="mirror" (
         endlocal & exit /b 1
     )
     set "MODE=/MIR"
-    if defined MIRROR_KEEP set "EXCLUDE_FILES=!EXCLUDE_FILES! !MIRROR_KEEP!"
 )
 
 :: robocopy flags:

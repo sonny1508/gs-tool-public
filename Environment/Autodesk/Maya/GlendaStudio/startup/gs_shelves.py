@@ -15,7 +15,7 @@ import maya.mel as mel
 SHELVES_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "shelves")
 
 # (file in GlendaStudio/shelves, first Maya version that gets it)
-# shelf_GIANTS.mel is not in git: it links into Perforce, so it only exists on the share.
+# shelf_GIANTS.mel links into Perforce; Deploy/public/public_paths.txt keeps it out of the public copy.
 STUDIO_SHELVES = [
     ("shelf_GSTools.mel", 2022),
     ("shelf_GIANTS.mel", 2026),
