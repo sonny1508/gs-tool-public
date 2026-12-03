@@ -9,6 +9,9 @@ gets that shortcut. The menu and the shelf both open with the GSPipeline panel
 (gs_panel), which PANEL_HOTKEY toggles; tools that live in the panel have no
 entry of their own.
 
+Every menu item, shelf button and hotkey runs its tool through run_tool(), by
+the tool's id, which reports each use to gs_usage.
+
 Imported at launch by GlendaStudio/startup/gs_startup.py; createMenuAndShelf()
 runs automatically at import via executeDeferred().
 """
@@ -16,9 +19,11 @@ runs automatically at import via executeDeferred().
 import os
 
 import maya.cmds as cmds
+import maya.mel as mel
 import maya.utils
 
 import gs_shelves
+import gs_usage
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECTS_DIR = os.path.join(SCRIPT_DIR, "Projects")
@@ -41,8 +46,8 @@ HOTKEY_PREFIX = "GSPipeline_"
 PANEL_LABEL = "GSPipeline Panel"
 # Free in Maya 2022 and 2026; the key Blender's GS Pipeline and 3ds Max use too.
 PANEL_HOTKEY = "Ctrl+Shift+G"
-PANEL_SHOW = "import gs_panel; gs_panel.show()"
-PANEL_TOGGLE = "import gs_panel; gs_panel.toggle()"
+PANEL_SHOW = "import gs_panel; gs_panel.show(source='menu')"
+PANEL_TOGGLE = "import gs_panel; gs_panel.toggle(source={!r})"
 # Drop an icon with this name in Icons/ to replace the default one on the shelf.
 PANEL_ICON = "GSPipeline_Panel_Icon.ico"
 
@@ -64,21 +69,52 @@ def _resolve_icon(tool):
     return DEFAULT_ICON
 
 
-def _build_command(tool):
-    """Command string that launches a tool.
+# Tools by id, from the config the menu was last built from.
+_tools_by_id = {}
+
+
+def _index_tools(config):
+    _tools_by_id.clear()
+    for tool in _tools(config):
+        tool_id = tool.get("id")
+        if not tool_id or tool_id in _tools_by_id:
+            cmds.warning('[GSPipeline] {} needs an "id" of its own in the config; it is left out.'
+                         .format(tool.get("name", tool.get("script"))))
+            continue
+        _tools_by_id[tool_id] = tool
+
+
+def _listed(tool):
+    return _tools_by_id.get(tool.get("id")) is tool
+
+
+def _build_command(tool, source):
+    """Command string for a tool's menu item, shelf button or hotkey."""
+    return "import GSPipeline; GSPipeline.run_tool({!r}, {!r})".format(tool["id"], source)
+
+
+def run_tool(tool_id, source):
+    """Run a configured tool and report the use.
 
     Python scripts are run with __name__ == '__main__' so tools guarded by
     `if __name__ == "__main__":` fire, while tools that build their UI at
     module level also work. MEL files are sourced.
     """
-    abs_path = os.path.join(SCRIPT_DIR, tool["script"]).replace("\\", "/")
-    if abs_path.lower().endswith(".mel"):
-        return "import maya.mel as mel; mel.eval('source \"{0}\";')".format(abs_path)
-    return (
-        "with open(r'{0}', encoding='utf-8') as _f: "
-        "exec(compile(_f.read(), r'{0}', 'exec'), "
-        "{{'__name__': '__main__', '__file__': r'{0}'}})"
-    ).format(abs_path)
+    if tool_id not in _tools_by_id:
+        _index_tools(_load_config())
+    tool = _tools_by_id.get(tool_id)
+    if tool is None:
+        cmds.warning("[GSPipeline] There is no tool '{}' any more. Rebuild the shelf from the "
+                     "GSPipeline menu.".format(tool_id))
+        return
+    path = os.path.join(SCRIPT_DIR, tool["script"]).replace("\\", "/")
+    with gs_usage.using(tool_id, tool["name"], source):
+        if path.lower().endswith(".mel"):
+            mel.eval('source "{}";'.format(path))
+            return
+        with open(path, encoding="utf-8") as handle:
+            code = compile(handle.read(), path, "exec")
+        exec(code, {"__name__": "__main__", "__file__": path})
 
 
 def _build_menu(entries, parent):
@@ -91,11 +127,11 @@ def _build_menu(entries, parent):
             label, children = entry
             submenu = cmds.menuItem(parent=parent, label=label, subMenu=True, tearOff=True)
             _build_menu(children, submenu)
-        else:
+        elif _listed(entry):
             cmds.menuItem(
                 parent=parent,
                 label=entry["name"],
-                command=_build_command(entry),
+                command=_build_command(entry, "menu"),
             )
 
 
@@ -111,13 +147,13 @@ def _build_shelf(entries, shelf, first=True):
             if not first:
                 cmds.separator(parent=shelf, style="shelf", horizontal=False)
             first = _build_shelf(children, shelf, first)
-        else:
+        elif _listed(entry):
             cmds.shelfButton(
                 parent=shelf,
                 label=entry["name"],
                 annotation=entry["name"],
                 image=_resolve_icon(entry),
-                command=_build_command(entry),
+                command=_build_command(entry, "shelf"),
                 width=35,
                 height=35,
             )
@@ -135,7 +171,7 @@ def _build_panel_button(shelf):
         annotation="{} ({})".format(PANEL_LABEL, PANEL_HOTKEY),
         image=icon if has_icon else DEFAULT_ICON,
         imageOverlayLabel="" if has_icon else "GSP",
-        command=PANEL_TOGGLE,
+        command=PANEL_TOGGLE.format("shelf"),
         width=35,
         height=35,
     )
@@ -207,9 +243,9 @@ def _bind_hotkey(name, hotkey, command):
 
 
 def _bind_hotkeys(config):
-    bindings = [(PANEL_LABEL, PANEL_HOTKEY, PANEL_TOGGLE)]
-    bindings += [(tool["name"], tool["hotkey"], _build_command(tool))
-                 for tool in _tools(config) if tool.get("hotkey")]
+    bindings = [(PANEL_LABEL, PANEL_HOTKEY, PANEL_TOGGLE.format("hotkey"))]
+    bindings += [(tool["name"], tool["hotkey"], _build_command(tool, "hotkey"))
+                 for tool in _tools(config) if tool.get("hotkey") and _listed(tool)]
     for name, hotkey, command in bindings:
         try:
             _bind_hotkey(name, hotkey, command)
@@ -235,6 +271,7 @@ def _load_config():
 def createMenuAndShelf():
     try:
         config = _load_config()
+        _index_tools(config)
 
         # ---- Menu ----
         if cmds.menu(MENU_ID, exists=True):

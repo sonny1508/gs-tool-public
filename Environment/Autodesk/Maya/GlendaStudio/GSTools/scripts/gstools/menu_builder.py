@@ -3,7 +3,7 @@ GSTools - Menu builder
 
 Builds the "GSTools" main-window menu from menu_config.MENU. Every menu item's
 command is a Python callable that routes through gstools.launch(id, "menu"), so
-the menu carries no tool logic and every click is telemetered.
+the menu carries no tool logic and every click is reported to gs_usage.
 """
 import logging
 
@@ -53,7 +53,7 @@ def _shelf_command(tool_id):
       - it depends only on `gstools` being importable, and launch() runs
         ensure_paths() itself, so it self-bootstraps in a fresh session;
       - tool_id is a stable key, so the button survives module renames/refactors;
-      - source="shelf" keeps menu vs shelf launches distinguishable in telemetry.
+      - source="shelf" keeps menu vs shelf launches apart in usage data.
     """
     def _drag(*_args):
         return 'import gstools; gstools.launch("%s", "shelf")' % tool_id

@@ -29,6 +29,7 @@ if _CORE not in sys.path:
     sys.path.append(_CORE)
 
 import gs_fbx  # noqa: E402
+import gs_usage  # noqa: E402
 from gs_qt import QtCore, QtWidgets, run_in_thread  # noqa: E402
 
 from gs_panel.framework import (ElidedLabel, Group, Section, Tab, big_button,  # noqa: E402
@@ -39,6 +40,8 @@ from gs_panel.framework import (ElidedLabel, Group, Section, Tab, big_button,  #
 # ============================================================================
 
 FBX_PRESET = "transfer"
+TOOL_ID = "file_transfer"
+TOOL_NAME = "File Transfer"
 FILE_EXTENSION = ".fbx"
 
 SERVER_PATH = r"\\192.168.1.210\Temp\GSPipeline\FileTransferFbx"
@@ -305,8 +308,8 @@ class TransferTab(QtWidgets.QWidget):
         card.body_layout.addWidget(self._local_row)
         import_button = big_button("Import", "Import the last local export, from any DCC.")
         export_button = big_button("Export", "Export the selection for any DCC on this machine.")
-        import_button.clicked.connect(lambda *_args: self._run(self._local_import))
-        export_button.clicked.connect(lambda *_args: self._run(self._local_export))
+        import_button.clicked.connect(lambda *_args: self._run(self._local_import, "local_import"))
+        export_button.clicked.connect(lambda *_args: self._run(self._local_export, "local_export"))
         card.body_layout.addLayout(button_pair(import_button, export_button))
         return card
 
@@ -353,8 +356,10 @@ class TransferTab(QtWidgets.QWidget):
 
         self._server_import = big_button("Import", "Import what the picked user sent you.")
         self._server_export = big_button("Export", "Send the selection to the picked user.")
-        self._server_import.clicked.connect(lambda *_args: self._run(self._server_import_action))
-        self._server_export.clicked.connect(lambda *_args: self._run(self._server_export_action))
+        self._server_import.clicked.connect(
+            lambda *_args: self._run(self._server_import_action, "receive"))
+        self._server_export.clicked.connect(
+            lambda *_args: self._run(self._server_export_action, "send"))
         layout.addLayout(button_pair(self._server_import, self._server_export))
         self._update_server_enabled()
         return card
@@ -497,18 +502,21 @@ class TransferTab(QtWidgets.QWidget):
         self._export(server_file(current_user(), self._picked))
         return "Sent to {}.".format(self._picked)
 
-    def _run(self, action):
+    def _run(self, action, name):
         """Run one button's action, reporting the result in the log."""
         cmds.waitCursor(state=True)
+        error = None
         try:
             self._log(action(), "ok")
         except TransferError as exc:
             self._log(str(exc), "warn")
-        except Exception:
+        except Exception as exc:
+            error = exc
             traceback.print_exc()
             self._log("Transfer failed. The Script Editor says why.", "error")
         finally:
             cmds.waitCursor(state=False)
+        gs_usage.record(TOOL_ID, TOOL_NAME, "panel", action=name, error=error)
         self.refresh()
 
 

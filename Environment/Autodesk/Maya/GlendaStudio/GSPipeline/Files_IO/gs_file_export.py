@@ -13,6 +13,7 @@ if _CORE not in sys.path:
     sys.path.append(_CORE)
 
 import gs_fbx  # noqa: E402
+import gs_usage  # noqa: E402
 from gs_qt import QtCore, QtWidgets, maya_main_window  # noqa: E402
 
 from gs_panel.framework import (Group, Section, Tab, big_button, button_pair,  # noqa: E402
@@ -21,6 +22,8 @@ from gs_panel.framework import (Group, Section, Tab, big_button, button_pair,  #
 # gs_fbx resets the plug-in before applying it, so settings left behind by
 # another tool can't leak in.
 FBX_PRESET = "asset"
+TOOL_ID = "file_export"
+TOOL_NAME = "File Export"
 
 # Name the surviving UV set gets when "Keep UVChannel2 only" is on.
 UV2_NAME = "UVChannel2"
@@ -340,8 +343,10 @@ class ExportTab(QtWidgets.QWidget):
             "One FBX", "All meshes into a single FBX file. Asks for a file name.")
         self.separate_button = big_button(
             "Separate FBXs", "One FBX per mesh, written to the Export To folder.")
-        self.one_button.clicked.connect(lambda *_args: self._guarded(self._on_export_one))
-        self.separate_button.clicked.connect(lambda *_args: self._guarded(self._on_export_separate))
+        self.one_button.clicked.connect(
+            lambda *_args: self._guarded(self._on_export_one, "export_one"))
+        self.separate_button.clicked.connect(
+            lambda *_args: self._guarded(self._on_export_separate, "export_separate"))
         export_layout.addLayout(button_pair(self.one_button, self.separate_button))
         self.by_parent_check = QtWidgets.QCheckBox("Group by top-level parent")
         self.by_parent_check.setToolTip(
@@ -367,15 +372,18 @@ class ExportTab(QtWidgets.QWidget):
         _opt_set("by_parent", self.by_parent_check.isChecked())
 
     # -- actions -------------------------------------------------------------
-    def _guarded(self, action):
+    def _guarded(self, action, name):
         cmds.waitCursor(state=True)
+        error = None
         try:
             action()
-        except Exception:
+        except Exception as exc:
+            error = exc
             traceback.print_exc()
             self.log("Export failed. The Script Editor says why.", "error")
         finally:
             cmds.waitCursor(state=False)
+        gs_usage.record(TOOL_ID, TOOL_NAME, "panel", action=name, error=error)
 
     def _export_folder(self):
         folder = self.dir_edit.text().strip()

@@ -240,7 +240,7 @@ MENU = [
 ]
 
 # Ordered tool ids shown on the GSTools shelf. Shares ids (and therefore the
-# launch + telemetry path) with the menu above. None entries are separators.
+# launch + usage path) with the menu above. None entries are separators.
 SHELF = [
     "instance_utility", "flatten_combine", "force_cleanup", "extract_tool", "gs_mirror",
     "gs_property_transfer", "gs_cleanup",

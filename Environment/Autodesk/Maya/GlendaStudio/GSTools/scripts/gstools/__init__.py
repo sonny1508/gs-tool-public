@@ -4,11 +4,11 @@ GSTools - Maya tool suite (data-driven menu + shelf).
 Public entry points (called from GlendaStudio/startup/gs_startup.py and shelf_GSTools.mel):
     gstools.boot()              build the menu + startup extras at launch
     gstools.build_menu()        build/rebuild the GSTools menu
-    gstools.launch(id, source)  run a tool by id (telemetry chokepoint)
+    gstools.launch(id, source)  run a tool by id (every launch goes through here)
     gstools.reload_package()    drop gstools.* from sys.modules for a clean reload
 
 Layout (under GlendaStudio/GSTools/scripts):
-    gstools/    this core package (config, builder, launcher, telemetry, utils)
+    gstools/    this core package (config, builder, launcher, utils)
     tools/      in-house tools grouped by discipline
     vendor/     third-party tools kept as-is
 ensure_paths() puts the scripts root + every tools/* and vendor/* subfolder on
@@ -80,7 +80,7 @@ def build_menu():
 
 
 def launch(tool_id, source="menu"):
-    """Run a tool by id. Single dispatch + telemetry chokepoint."""
+    """Run a tool by id: the one dispatch every menu item and shelf button goes through."""
     ensure_paths()
     from gstools import launcher
     return launcher.launch(tool_id, source=source)

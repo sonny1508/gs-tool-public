@@ -4,10 +4,11 @@ Glenda Studio Maya startup, shared by every Maya version.
 modules/GlendaStudio.mod puts this folder on PYTHONPATH, and Maya runs every
 userSetup.py it finds on sys.path, so userSetup.py here calls run() at launch.
 
-Everything is queued with executeDeferred so it runs once the main window
-exists, in this order: studio plug-ins, GSTools menu, GSPipeline menu + shelf,
-studio shelves. Each is its own deferred call, so one failing doesn't stop the
-others.
+The studio-only folder (studio/, left out of the public copy) is set up first,
+when it is deployed. The rest is queued with executeDeferred so it runs once the
+main window exists, in this order: studio plug-ins, GSTools menu, GSPipeline
+menu + shelf, studio shelves. Each is its own call, so one failing doesn't stop
+the others.
 
 Studio plug-ins are loaded here and set to autoload, rather than shipped in a
 pluginPrefs.mel, which Maya rewrites on exit. Our deferred call runs before
@@ -23,6 +24,8 @@ import maya.utils
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GSTOOLS_SCRIPTS = os.path.join(ROOT, "GSTools", "scripts")
 GSPIPELINE_DIR = os.path.join(ROOT, "GSPipeline")
+CORE_DIR = os.path.join(GSPIPELINE_DIR, "_core")
+STUDIO_DIR = os.path.join(ROOT, "studio")
 
 # (plug-in, first Maya version, last Maya version or None)
 STUDIO_PLUGINS = [
@@ -76,6 +79,11 @@ def _import_gspipeline():
     import GSPipeline  # noqa: F401  (queues its own menu + shelf build on import)
 
 
+def _run_studio():
+    import gs_studio
+    gs_studio.run()
+
+
 def _load_studio_shelves():
     import gs_shelves
     gs_shelves.load_studio_shelves()
@@ -89,11 +97,17 @@ def run():
 
     if GSTOOLS_SCRIPTS not in sys.path:
         sys.path.insert(0, GSTOOLS_SCRIPTS)
-    if GSPIPELINE_DIR not in sys.path:
-        sys.path.append(GSPIPELINE_DIR)
+    for folder in (GSPIPELINE_DIR, CORE_DIR):
+        if folder not in sys.path:
+            sys.path.append(folder)
 
     if cmds.about(batch=True):
         return
+
+    if os.path.isfile(os.path.join(STUDIO_DIR, "gs_studio.py")):
+        if STUDIO_DIR not in sys.path:
+            sys.path.append(STUDIO_DIR)
+        _guarded("Studio set-up", _run_studio)()
 
     maya.utils.executeDeferred(_guarded("Studio plug-ins", _load_studio_plugins))
     maya.utils.executeDeferred(_guarded("GSTools", _boot_gstools))

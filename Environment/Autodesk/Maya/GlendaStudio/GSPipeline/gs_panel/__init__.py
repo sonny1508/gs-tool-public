@@ -24,6 +24,7 @@ import maya.cmds as cmds  # noqa: E402
 import maya.OpenMayaUI as omui  # noqa: E402
 import maya.utils  # noqa: E402
 
+import gs_usage  # noqa: E402
 from gs_qt import QtWidgets, widget_pointer, wrapInstance  # noqa: E402
 
 from .framework import OBJECT_NAME, PipelinePanel  # noqa: E402
@@ -113,8 +114,13 @@ def restore():
     maya.utils.executeDeferred(_ensure_filled)
 
 
-def show(category=None, group=None, tab=None):
-    """Open the panel (docked left the first time), on the given tab if one is named."""
+def show(category=None, group=None, tab=None, source=None):
+    """Open the panel (docked left the first time), on the given tab if one is named.
+
+    `source` (menu, shelf, hotkey) is set when an artist opened it, and reports the use.
+    """
+    if source:
+        gs_usage.record("pipeline_panel", LABEL, source)
     if cmds.workspaceControl(CONTROL, exists=True):
         cmds.workspaceControl(CONTROL, edit=True, restore=True)
         control = _control()
@@ -133,11 +139,11 @@ def show(category=None, group=None, tab=None):
     return panel
 
 
-def toggle():
+def toggle(source=None):
     """Close the panel if it is on screen, otherwise open it. Maya's own docks
     (HumanIK's hikToggleWidget) toggle the same way."""
     if not cmds.workspaceControl(CONTROL, exists=True):
-        show()
+        show(source=source)
         return
     on_screen = (cmds.workspaceControl(CONTROL, query=True, visible=True)
                  and not cmds.workspaceControl(CONTROL, query=True, collapse=True)
@@ -146,4 +152,4 @@ def toggle():
     if on_screen:
         cmds.workspaceControl(CONTROL, edit=True, visible=False)
     else:
-        show()
+        show(source=source)

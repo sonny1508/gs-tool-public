@@ -3,8 +3,8 @@ GSTools - Launcher / dispatcher
 
 Every menu item and shelf button runs through launch(tool_id). This is where:
   1. the tool is resolved from menu_config (single source of truth),
-  2. telemetry is recorded (telemetry.log_launch),
-  3. the tool is actually executed, dispatched by its "type".
+  2. the tool is actually executed, dispatched by its "type",
+  3. the use is reported to gs_usage (GSPipeline/_core), ok or with its error.
 
 Supported tool types (see menu_config):
   - "python"      import `module`, reload it, call `function`() if given
@@ -20,8 +20,8 @@ import logging
 import maya.cmds as cmds
 import maya.mel as mel
 
+import gs_usage
 from gstools import menu_config
-from gstools import telemetry
 
 logging.basicConfig()
 logger = logging.getLogger("gstools.launcher")
@@ -44,18 +44,17 @@ def launch(tool_id, source="menu"):
         cmds.warning("GSTools: unknown tool id '%s'" % tool_id)
         return None
 
-    telemetry.log_launch(tool_id, label=tool.get("label"), source=source)
-
     ttype = tool.get("type")
     try:
-        if ttype == "python":
-            return _run_python(tool)
-        if ttype == "mel":
-            return mel.eval(tool["command"])
-        if ttype == "mel_source":
-            return _run_mel_source(tool)
         if ttype == "special":
             return _run_special(tool)
+        with gs_usage.using(tool_id, tool.get("label"), source):
+            if ttype == "python":
+                return _run_python(tool)
+            if ttype == "mel":
+                return mel.eval(tool["command"])
+            if ttype == "mel_source":
+                return _run_mel_source(tool)
         cmds.warning("GSTools: tool '%s' has unknown type '%s'" % (tool_id, ttype))
     except Exception as exc:
         logger.warning("Tool '%s' failed: %s", tool_id, exc)
