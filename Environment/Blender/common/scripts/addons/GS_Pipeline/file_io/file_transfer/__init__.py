@@ -2,13 +2,15 @@
 
 Moves FBX files between Blender, Maya and 3ds Max, either through this machine's
 temp folder (Local) or through the studio share (Server). The tab is the import /
-export settings side by side, then a Local section (the shared file and when it
-was written, Import and Export) and a Server section (a user picker, the files
-in both directions with when they were written, Import and Export). No section
-asks for the other application: transfer files are plain FBX.
+export settings side by side, then a Local section (the shared file, Import and
+Export) and a Server section (a user picker, the files in both directions, Import
+and Export). Each file row shows the app that wrote it, when, and a button that
+shows it in Explorer. No section asks for the other application: transfer files
+are plain FBX.
 
     config.py            file-name contract, folders, FBX settings
     transfer.py          FBX import / export, and the runners both sections share
+    source.py            the .json beside each FBX naming the app that wrote it
     smoothing_groups.py  closing open sharp edges for 3ds Max smoothing groups
     server.py            whether the share is reachable, and the user list
     file_status.py       the file rows: what is waiting where, and since when

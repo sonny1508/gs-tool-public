@@ -20,6 +20,7 @@ from .config import (INDIVIDUAL_MODE, LOCAL_DIR, LOCAL_DIR_INDIVIDUAL, LOCAL_STE
                      safe_file_name)
 from . import fbx_log
 from .smoothing_groups import fbx_supports_smoothing_groups
+from .source import source_file, write_source
 
 
 # ---------------------------------------------------------------------------
@@ -281,6 +282,11 @@ def run_export(op, context, directory, stem):
         path = os.path.join(directory, stem + ".fbx")
         if not _export_one(op, context, path):
             return {'CANCELLED'}
+        try:
+            write_source(path, context.scene)
+        except OSError as e:
+            op.report({'WARNING'}, f"Couldn't write {source_file(path)}; the receiver won't see "
+                                   f"which app this came from: {e}")
         message = f"Exported to {path}"
 
     op.report({'INFO'}, message)

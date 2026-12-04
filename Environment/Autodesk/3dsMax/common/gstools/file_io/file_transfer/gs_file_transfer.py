@@ -14,9 +14,11 @@ names below are a contract between the three; change all three or none:
   Server  \\\\192.168.1.210\\Temp\\GSPipeline\\FileTransferFbx\\<sender>\\
           <sender>_to_<receiver>.fbx
           - no application in the name: it's plain FBX whatever DCC either side runs.
+  Source  beside each FBX, a .json of the same name:
+          {"app": "3ds Max", "version": "2025", "unit": "centimeter"}.
 
-The window lists those files with when they were written, so a stale one is
-obvious before it is imported.
+The window lists those files with the app that wrote them and when, so a stale
+one is obvious before it is imported, and shows any of them in Explorer.
 
 One file for every Max version (Python 3.9+, PySide2 or PySide6):
 GS_File_Transfer.mcr in each version folder runs it.
@@ -27,7 +29,9 @@ import datetime
 import getpass
 import glob
 import html
+import json
 import os
+import subprocess
 import sys
 import time
 import traceback
@@ -71,12 +75,22 @@ USER_CSVS = (
     r"\\192.168.1.210\Pipeline\Library\Data\Data_Computer_Manual.csv",
 )
 
+# The .json beside an FBX is written just after it. One older than its FBX by more
+# than this belongs to an earlier export: the FBX was rewritten by a tool that
+# doesn't write one, so its app is unknown.
+SOURCE_SLACK = 2.0
+
 # Characters Windows won't take in a file name, replaced in Individual mode.
 _BAD_NAME_CHARS = ' :\\/*?"<>|'
 
 # FBX ConvertUnit codes, by units.SystemType.
 _UNIT_CODES = {"meters": "m", "inches": "in", "centimeters": "cm", "millimeters": "mm",
                "kilometers": "km", "miles": "mi", "feet": "ft"}
+
+# units.SystemType by the name the .json gives it.
+_UNIT_NAMES = {"meters": "meter", "inches": "inch", "centimeters": "centimeter",
+               "millimeters": "millimeter", "kilometers": "kilometer", "miles": "mile",
+               "feet": "foot"}
 
 # Preferences remembered between sessions.
 _PREF_PREFIX = "gs_file_transfer_"
@@ -354,6 +368,10 @@ def export_nodes(nodes, path):
                 rt.select(saved)
     if not ok:
         raise TransferError("Max couldn't export to {}.".format(path))
+    try:
+        write_source(path)
+    except OSError as exc:
+        _log("  Couldn't write {}: {}".format(source_file(path), exc))
     return len(geometry)
 
 
@@ -402,23 +420,71 @@ def describe_time(mtime):
     return "{} {}".format(day, when.strftime("%H:%M"))
 
 
-def file_info(path):
-    """(name, when written or 'none yet') for one file."""
+def source_file(fbx_path):
+    """The .json beside an FBX that names the app that wrote it."""
+    return os.path.splitext(fbx_path)[0] + ".json"
+
+
+def max_version():
+    """'2025': the product year, from maxVersion()'s release number (27000 = 2025)."""
+    return str(2000 + int(rt.maxVersion()[0]) // 1000 - 2)
+
+
+def max_unit():
+    """The system unit: 'centimeter', or 'inch \u00d7 2' for a scaled one."""
+    kind = str(rt.units.SystemType).lstrip("#").lower()
+    unit = _UNIT_NAMES.get(kind, kind)
+    scale = float(rt.units.SystemScale)
+    return unit if abs(scale - 1.0) <= 1e-6 else u"{} \u00d7 {:g}".format(unit, scale)
+
+
+def write_source(fbx_path):
+    with open(source_file(fbx_path), "w", encoding="utf-8") as fh:
+        json.dump({"app": "3ds Max", "version": max_version(), "unit": max_unit()}, fh)
+
+
+def read_source(fbx_path, fbx_mtime):
+    """'Maya 2026 \u00b7 centimeter', 'Blender 4.5.3 \u00b7 meter'..., or None when unknown."""
+    path = source_file(fbx_path)
     try:
-        return os.path.basename(path), describe_time(os.path.getmtime(path))
+        if os.path.getmtime(path) + SOURCE_SLACK < fbx_mtime:
+            return None
+        with open(path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        name = " ".join(str(data[key]) for key in ("app", "version") if data.get(key))
+        if name and data.get("unit"):
+            name += u" \u00b7 " + str(data["unit"])
+        return name or None
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+
+
+def file_info(path):
+    """(name, when written, app that wrote it) for one file; when is None if there is none."""
+    try:
+        mtime = os.path.getmtime(path)
     except OSError:
-        return os.path.basename(path), "none yet"
+        return os.path.basename(path), None, None
+    return os.path.basename(path), describe_time(mtime), read_source(path, mtime)
 
 
 def folder_info(directory):
-    """(name, when) for a local Individual transfer: how many files, and the newest."""
+    """(name, when, None) for a local Individual transfer: how many files, and the newest."""
     try:
         times = [os.path.getmtime(os.path.join(directory, name))
                  for name in os.listdir(directory) if name.lower().endswith(".fbx")]
     except OSError:
         times = []
     label = "individual\\ ({} file{})".format(len(times), "" if len(times) == 1 else "s")
-    return label, describe_time(max(times)) if times else "none yet"
+    return label, describe_time(max(times)) if times else None, None
+
+
+def show_in_explorer(path):
+    """Open Explorer on a file's folder with the file selected, or on a folder."""
+    if os.path.isdir(path):
+        os.startfile(path)
+    else:
+        subprocess.Popen('explorer /select,"{}"'.format(os.path.normpath(path)))
 
 
 # ---------------------------------------------------------------------------
@@ -430,6 +496,11 @@ def _pref_get(name, default):
 
 def _pref_set(name, value):
     gs_max.pref_set(_PREF_PREFIX + name, value)
+
+
+class _FileRow(object):
+    """The widgets of one file row (name, folder, source, when) and the path it shows."""
+    path = None
 
 
 class FileTransferWindow(QtWidgets.QDialog):
@@ -465,14 +536,15 @@ class FileTransferWindow(QtWidgets.QDialog):
         self.setFixedSize(width, hint.height())
 
     def _file_row_width(self):
-        """Window width that shows '<longest user>_to_<me>.fbx' and its time in full."""
+        """Window width that shows '<longest user>_to_<me>.fbx', its app and its time in full."""
         longest = max(self.users, key=len) if self.users else "firstname.lastname.01"
-        name, when = self.sent_row
-        name_width = name.fontMetrics().horizontalAdvance(
-            "{}_to_{}.fbx".format(longest, current_user()))
-        when_width = when.fontMetrics().horizontalAdvance("Yesterday 00:00")
+        row = self.sent_row
+        name_width = row.name.fontMetrics().horizontalAdvance(
+            "{}_to_{}.fbx".format(longest, current_user())) + row.folder.sizeHint().width()
+        details_width = (row.source.fontMetrics().horizontalAdvance("Blender 4.5.3 LTS")
+                         + row.when.fontMetrics().horizontalAdvance("Yesterday 00:00"))
         # Plus row spacing, the group box's margins and the window's.
-        return self.CAPTION_WIDTH + name_width + when_width + 70
+        return self.CAPTION_WIDTH + max(name_width, details_width) + 70
 
     # -- layout -------------------------------------------------------------
     def _build(self):
@@ -513,8 +585,8 @@ class FileTransferWindow(QtWidgets.QDialog):
         column.addLayout(self._button_pair(
             ("Import", self._on_local_import, "Import the last local export, from any DCC."),
             ("Export", self._on_local_export, "Export the selection for any DCC on this machine.")))
-        self.local_row = self._file_row(column, "File", "The shared local file, and when it was "
-                                                        "last exported.")
+        self.local_row = self._file_row(column, "File", "The shared local file: the app that "
+                                                        "exported it, and when.")
         root.addWidget(box)
 
         # Server: one user picker shared by both directions. No application
@@ -543,9 +615,9 @@ class FileTransferWindow(QtWidgets.QDialog):
         column.addLayout(user_row)
 
         self.received_row = self._file_row(column, "Received",
-                                           "What the selected user sent you, and when.")
+                                           "What the selected user sent you, from which app, and when.")
         self.sent_row = self._file_row(column, "Sent",
-                                       "What you last sent the selected user, and when.")
+                                       "What you last sent the selected user, from which app, and when.")
         column.addLayout(self._button_pair(
             ("Import", self._on_server_import, "Import what the selected user sent you."),
             ("Export", self._on_server_export, "Send the selection to the selected user.")))
@@ -574,28 +646,49 @@ class FileTransferWindow(QtWidgets.QDialog):
             row.addWidget(self._action_button(text, colour, slot, tooltip), 1)
         return row
 
-    @staticmethod
-    def _file_row(column, label, tooltip):
-        """One file line: what it is, its name, and when it was written. Returns the two value labels."""
-        row = QtWidgets.QHBoxLayout()
+    def _file_row(self, column, label, tooltip):
+        """One file on two lines: its name and a folder button, then the app that wrote it
+        and when."""
+        row = _FileRow()
+        top = QtWidgets.QHBoxLayout()
+        top.setSpacing(6)
         caption = QtWidgets.QLabel(label)
-        caption.setFixedWidth(FileTransferWindow.CAPTION_WIDTH)
+        caption.setFixedWidth(self.CAPTION_WIDTH)
         caption.setToolTip(tooltip)
-        name = QtWidgets.QLabel()
-        name.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
+        row.name = QtWidgets.QLabel()
+        row.name.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
         # A long user name is clipped, not allowed to widen the fixed window;
         # the tooltip holds the full path.
-        name.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
-        when = QtWidgets.QLabel()
-        when.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
-        font = when.font()
+        row.name.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
+        row.folder = QtWidgets.QToolButton()
+        row.folder.setIcon(QtWidgets.QApplication.style().standardIcon(QtWidgets.QStyle.SP_DirOpenIcon))
+        row.folder.setAutoRaise(True)
+        row.folder.setToolTip("Show the file in Explorer.")
+        row.folder.setEnabled(False)
+        row.folder.clicked.connect(lambda *_args: self._on_show_file(row))
+        top.addWidget(caption)
+        top.addWidget(row.name, 1)
+        top.addWidget(row.folder)
+
+        details = QtWidgets.QHBoxLayout()
+        details.setSpacing(6)
+        details.addSpacing(self.CAPTION_WIDTH)
+        row.source = QtWidgets.QLabel()
+        row.source.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
+        row.when = QtWidgets.QLabel()
+        row.when.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
+        font = row.when.font()
         font.setBold(True)
-        when.setFont(font)
-        row.addWidget(caption)
-        row.addWidget(name, 1)
-        row.addWidget(when)
-        column.addLayout(row)
-        return name, when
+        row.when.setFont(font)
+        details.addWidget(row.source, 1)
+        details.addWidget(row.when)
+
+        lines = QtWidgets.QVBoxLayout()
+        lines.setSpacing(0)
+        lines.addLayout(top)
+        lines.addLayout(details)
+        column.addLayout(lines)
+        return row
 
     # -- settings -----------------------------------------------------------
     def _load_settings(self):
@@ -628,12 +721,24 @@ class FileTransferWindow(QtWidgets.QDialog):
             self.refresh_files()
 
     @staticmethod
-    def _show(row, info, tooltip=""):
-        name, when = row
-        name.setText(info[0])
-        when.setText(info[1])
-        name.setToolTip(tooltip)
-        when.setToolTip(tooltip)
+    def _show(row, info, path=None):
+        """`info` is (name, when, source); `path` is None for a message row."""
+        name, when, source = info
+        row.path = path
+        row.name.setText(name)
+        row.name.setToolTip(path or "")
+        row.folder.setEnabled(bool(path and when))
+        row.source.setText(source or ("App unknown" if when else ""))
+        row.source.setEnabled(bool(source))
+        row.when.setText(when or ("none yet" if path else ""))
+        row.when.setEnabled(bool(when))
+
+    def _on_show_file(self, row):
+        if row.path and os.path.exists(row.path):
+            show_in_explorer(row.path)
+        else:
+            self.set_status("That file isn't there any more.", "warn")
+            self.refresh_files()
 
     def refresh_files(self):
         """Re-read the local file and, for the picked user, the files in both directions."""
@@ -643,13 +748,13 @@ class FileTransferWindow(QtWidgets.QDialog):
             self._show(self.local_row, file_info(LOCAL_FILE), LOCAL_FILE)
         if not self.users:
             # The share wasn't reachable when the window opened; don't block on it again.
-            self._show(self.received_row, ("(server unavailable)", ""))
-            self._show(self.sent_row, ("", ""))
+            self._show(self.received_row, ("(server unavailable)", None, None))
+            self._show(self.sent_row, ("", None, None))
             return
         other = self.user_combo.currentText().strip()
         if other not in self.users:
-            self._show(self.received_row, ("(pick a user)", ""))
-            self._show(self.sent_row, ("", ""))
+            self._show(self.received_row, ("(pick a user)", None, None))
+            self._show(self.sent_row, ("", None, None))
             return
         me = current_user()
         for row, path in ((self.received_row, server_file(other, me)),

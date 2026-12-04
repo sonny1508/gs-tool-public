@@ -10,12 +10,23 @@ from __future__ import annotations
 import datetime
 import os
 import threading
+from typing import NamedTuple, Optional
 
 import bpy
 
 from ...common import redraw_view3d
 from .config import SERVER_DIR, server_stem, username
+from .source import read_source
 from .transfer import individual_files, individual_mode, individual_pattern, local_location
+
+
+class FileInfo(NamedTuple):
+    """One file row. ``when`` is None while nothing has been written there; ``source`` is
+    the app that wrote it ('Maya 2026'), None when unknown."""
+    name: str
+    path: str
+    when: Optional[str]
+    source: Optional[str]
 
 
 def describe_time(mtime):
@@ -32,16 +43,17 @@ def describe_time(mtime):
 
 
 def scan(directory, stem, individual):
-    """(name, when) for one transfer: '<stem>.fbx', or all its per-object files.
+    """The FileInfo of one transfer: '<stem>.fbx', or all its per-object files.
 
     File system only, so it is safe on a worker thread.
     """
     if not individual:
         path = os.path.join(directory, stem + ".fbx")
         try:
-            return os.path.basename(path), describe_time(os.path.getmtime(path))
+            mtime = os.path.getmtime(path)
         except OSError:
-            return os.path.basename(path), "none yet"
+            return FileInfo(os.path.basename(path), path, None, None)
+        return FileInfo(os.path.basename(path), path, describe_time(mtime), read_source(path, mtime))
     times = []
     for path in individual_files(directory, stem):
         try:
@@ -49,16 +61,14 @@ def scan(directory, stem, individual):
         except OSError:
             pass
     name = f"{individual_pattern(stem)} ({len(times)})"
-    return name, describe_time(max(times)) if times else "none yet"
+    return FileInfo(name, directory, describe_time(max(times)) if times else None, None)
 
 
 def local_row(context):
     individual = individual_mode(context)
     directory, stem = local_location(context)
-    if individual:
-        name, when = scan(directory, stem, True)
-        return f"individual\\{name}", when
-    return scan(directory, stem, False)
+    info = scan(directory, stem, individual)
+    return info._replace(name=f"individual\\{info.name}") if individual else info
 
 
 class ServerFiles:
@@ -69,7 +79,7 @@ class ServerFiles:
     matters, so a request made while a read runs replaces any earlier waiting one.
     """
     key = None          # (user, individual) the rows below belong to
-    rows = None         # ((name, when) received, (name, when) sent)
+    rows = None         # (FileInfo received, FileInfo sent)
     _thread = None
     _running = None     # key being read
     _waiting = None     # key asked for while another read ran

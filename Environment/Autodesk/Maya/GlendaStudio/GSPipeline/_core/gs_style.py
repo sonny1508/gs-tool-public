@@ -142,7 +142,8 @@ def panel_style(check_icon):
     by card_header_styles),
     nav="true" (a tab button), primary="true" (a main action), dim="true"
     (a secondary label), subheading="true" (a group inside a card),
-    GSIconButton, GSHeaderToggle (an on/off switch in a card's title bar).
+    GSIconButton, GSHeaderToggle (an on/off switch in a card's title bar),
+    GSWindowButton (the Pop Out / Dock strip above the tabs).
     """
     p = dict(PANEL)
     p.update(
@@ -176,6 +177,10 @@ QRadioButton::indicator:checked {{ border-color: {orange};
         stop:0 {orange}, stop:0.5 {orange}, stop:0.6 {input}, stop:1 {input}); }}
 
 #GSNavBarTop {{ background-color: {bar}; }}
+QToolButton#GSWindowButton {{ background-color: {bar}; color: {text_dim}; border: none;
+    border-bottom: 1px solid {border}; padding: 2px 8px; }}
+QToolButton#GSWindowButton:hover {{ background-color: {button}; color: {text}; }}
+QToolButton#GSWindowButton:pressed {{ background-color: {button_pressed}; }}
 QToolButton[nav="true"] {{ background: transparent; color: {text_dim}; border: none;
     border-bottom: 2px solid transparent; padding: 4px 10px; }}
 QToolButton[nav="true"]:hover {{ color: {text}; }}

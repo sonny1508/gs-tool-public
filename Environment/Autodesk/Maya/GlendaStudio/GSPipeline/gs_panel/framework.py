@@ -365,13 +365,86 @@ class NavBar(QtWidgets.QWidget):
             self.changed.emit(index)
 
 
+def _window_icon(floating):
+    """The Pop Out / Dock button's icon, drawn in the panel's text colour.
+
+    Pop out: a window with an arrow leaving it. Dock: a window with a panel at its left.
+    """
+    pixmap = QtGui.QPixmap(32, 32)
+    pixmap.fill(QtCore.Qt.transparent)
+    pixmap.setDevicePixelRatio(2.0)
+    painter = QtGui.QPainter(pixmap)
+    painter.setRenderHint(QtGui.QPainter.Antialiasing)
+    colour = QtGui.QColor(gs_style.PANEL["text"])
+    pen = QtGui.QPen(colour, 1.5)
+    pen.setCapStyle(QtCore.Qt.RoundCap)
+    pen.setJoinStyle(QtCore.Qt.RoundJoin)
+    painter.setPen(pen)
+    if floating:
+        painter.drawRect(QtCore.QRectF(2.5, 3.5, 11, 10))
+        painter.fillRect(QtCore.QRectF(2.5, 3.5, 4.5, 10), colour)
+    else:
+        box = QtGui.QPainterPath(QtCore.QPointF(8, 3.5))
+        for x, y in ((2.5, 3.5), (2.5, 13.5), (12.5, 13.5), (12.5, 9)):
+            box.lineTo(x, y)
+        painter.drawPath(box)
+        painter.drawLine(QtCore.QPointF(7.5, 8.5), QtCore.QPointF(13.5, 2.5))
+        head = QtGui.QPainterPath(QtCore.QPointF(9.5, 2.5))
+        head.lineTo(13.5, 2.5)
+        head.lineTo(13.5, 6.5)
+        painter.drawPath(head)
+    painter.end()
+    return QtGui.QIcon(pixmap)
+
+
+class WindowButton(QtWidgets.QToolButton):
+    """Pop Out / Dock, a full-width strip at the top of the panel: moves the panel
+    into a window of its own, or docks it back.
+
+    The panel can also be dragged out, so the button reads where the panel really
+    is whenever it is shown or the mouse comes to it.
+    """
+
+    def __init__(self, is_floating, toggle, parent=None):
+        super(WindowButton, self).__init__(parent)
+        self.setObjectName("GSWindowButton")
+        self.setCursor(QtCore.Qt.PointingHandCursor)
+        self.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
+        self.setIconSize(QtCore.QSize(16, 16))
+        self.setFixedHeight(24)
+        self.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
+        self._is_floating = is_floating
+        self._floating = None
+        self.clicked.connect(lambda *_args: toggle())
+        self.refresh()
+
+    def refresh(self):
+        try:
+            floating = bool(self._is_floating())
+        except Exception:
+            traceback.print_exc()
+            floating = False
+        if floating == self._floating:
+            return
+        self._floating = floating
+        self.setIcon(_window_icon(floating))
+        self.setText("Dock" if floating else "Pop Out")
+        self.setToolTip("Dock the panel back at the left of Maya." if floating
+                        else "Open the panel in a window of its own.")
+
+    def enterEvent(self, event):
+        super(WindowButton, self).enterEvent(event)
+        self.refresh()
+
+
 # ---------------------------------------------------------------------------
 # The panel
 # ---------------------------------------------------------------------------
 
 class PipelinePanel(QtWidgets.QWidget):
+    """`is_floating` and `toggle_floating`, when given, put a Pop Out / Dock strip above the tabs."""
 
-    def __init__(self, categories, parent=None):
+    def __init__(self, categories, is_floating=None, toggle_floating=None, parent=None):
         super(PipelinePanel, self).__init__(parent)
         self.setObjectName(OBJECT_NAME)
         self.setAttribute(QtCore.Qt.WA_StyledBackground, True)
@@ -385,6 +458,10 @@ class PipelinePanel(QtWidgets.QWidget):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
+        self._window_button = None
+        if is_floating and toggle_floating:
+            self._window_button = WindowButton(is_floating, toggle_floating)
+            root.addWidget(self._window_button)
         self._category_bar = NavBar(32, top=True)
         self._group_bar = NavBar(26)
         self._tab_bar = NavBar(24)
@@ -466,6 +543,14 @@ class PipelinePanel(QtWidgets.QWidget):
         page.show()
         cmds.optionVar(stringValue=(OPTVAR_LAST_TAB, "|".join(
             (category.label, group.label, group.tabs[t].label))))
+
+    def refresh_window_button(self):
+        if self._window_button is not None:
+            self._window_button.refresh()
+
+    def showEvent(self, event):
+        super(PipelinePanel, self).showEvent(event)
+        self.refresh_window_button()
 
     def _on_verbose(self, verbose):
         cmds.optionVar(intValue=(OPTVAR_VERBOSE, int(verbose)))

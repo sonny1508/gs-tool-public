@@ -6,8 +6,11 @@ this user's tools folder (Local) or through the studio share (Server).
 Local is one shared file per user,
 %LOCALAPPDATA%\\GSApplication\\GSPipeline\\FileTransferFbx\\transfer.fbx, whichever DCC
 wrote it or reads it - the same path the Blender and 3ds Max tools use. Server files
-name only the two artists: [sender]_to_[receiver].fbx, in the sender's folder. The tab shows those files with when they were written, so a
-stale one is obvious before it is imported.
+name only the two artists: [sender]_to_[receiver].fbx, in the sender's folder.
+Beside each FBX, a .json of the same name says which app and version wrote it,
+and that scene's linear unit.
+The tab shows those files with that app and when they were written, so a stale
+one is obvious before it is imported.
 
 All FBX settings live in _core/gs_fbx.py (the 'transfer' preset), shared with
 File Export, so the two can't leak sticky plug-in state into each other.
@@ -16,7 +19,9 @@ File Export, so the two can't leak sticky plug-in state into each other.
 import csv
 import datetime
 import getpass
+import json
 import os
+import subprocess
 import sys
 import time
 import traceback
@@ -51,6 +56,13 @@ CSV_USER_COLUMN = "User"
 # Local hand-off, shared with the Blender and 3ds Max tools.
 LOCAL_FOLDER = "FileTransferFbx"
 LOCAL_FILENAME = "transfer"
+
+# The .json beside an FBX is written just after it. One older than its FBX by more
+# than this belongs to an earlier export: the FBX was rewritten by a tool that
+# doesn't write one, so its app is unknown.
+SOURCE_SLACK = 2.0
+
+FOLDER_ICON = ":/fileOpen.png"
 
 # Import options: (optionVar, label, default, tooltip). Remembered between sessions.
 IMPORT_OPTIONS = (
@@ -176,12 +188,55 @@ def describe_time(mtime):
     return "{} {}".format(day, when.strftime("%H:%M"))
 
 
-def file_time(path):
-    """When the file at `path` was written, or None if there is none."""
+def source_file(fbx_path):
+    """The .json beside an FBX that names the app that wrote it."""
+    return os.path.splitext(fbx_path)[0] + ".json"
+
+
+# cmds.currentUnit's linear units by name.
+_UNIT_NAMES = {"mm": "millimeter", "cm": "centimeter", "m": "meter", "km": "kilometer",
+               "in": "inch", "ft": "foot", "yd": "yard", "mi": "mile"}
+
+
+def scene_unit():
+    unit = cmds.currentUnit(query=True, linear=True)
+    return _UNIT_NAMES.get(unit, unit)
+
+
+def write_source(fbx_path):
+    with open(source_file(fbx_path), "w", encoding="utf-8") as handle:
+        json.dump({"app": "Maya", "version": cmds.about(version=True),
+                   "unit": scene_unit()}, handle)
+
+
+def read_source(fbx_path, fbx_mtime):
+    """'Maya 2026 \u00b7 centimeter', 'Blender 4.5.3 \u00b7 meter'..., or None when unknown. File system only."""
+    path = source_file(fbx_path)
     try:
-        return describe_time(os.path.getmtime(path))
-    except OSError:
+        if os.path.getmtime(path) + SOURCE_SLACK < fbx_mtime:
+            return None
+        with open(path, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+        name = " ".join(str(data[key]) for key in ("app", "version") if data.get(key))
+        if name and data.get("unit"):
+            name += u" \u00b7 " + str(data["unit"])
+        return name or None
+    except (OSError, ValueError, TypeError, AttributeError):
         return None
+
+
+def file_info(path):
+    """(when written, app that wrote it) for the file at `path`; (None, None) if there is none."""
+    try:
+        mtime = os.path.getmtime(path)
+    except OSError:
+        return None, None
+    return describe_time(mtime), read_source(path, mtime)
+
+
+def show_in_explorer(path):
+    """Open the file's folder in Explorer, with the file selected."""
+    subprocess.Popen('explorer /select,"{}"'.format(os.path.normpath(path)))
 
 
 def import_transfer(file_path, smoothing_groups, unlock_normals, add_as_new):
@@ -197,7 +252,7 @@ def import_transfer(file_path, smoothing_groups, unlock_normals, add_as_new):
 
 
 def export_transfer(file_path):
-    """Export the selection to a transfer file."""
+    """Export the selection to a transfer file, and the .json naming this Maya beside it."""
     if not cmds.ls(selection=True):
         raise TransferError("Select the objects to export first.")
     folder = os.path.dirname(file_path)
@@ -207,6 +262,12 @@ def export_transfer(file_path):
         except OSError:
             raise TransferError("Couldn't create {}. Check you can reach it.".format(folder))
     gs_fbx.export_selection(file_path, preset=FBX_PRESET)
+    try:
+        write_source(file_path)
+    except (IOError, OSError):
+        traceback.print_exc()
+        cmds.warning("[GSPipeline] {}: couldn't write {}; the receiver won't see which app "
+                     "this came from.".format(TOOL_NAME, source_file(file_path)))
 
 
 # ============================================================================
@@ -214,31 +275,51 @@ def export_transfer(file_path):
 # ============================================================================
 
 class FileRow(QtWidgets.QWidget):
-    """One file: what it is, its name, and when it was written."""
+    """One file on two lines: its name and a folder button, then the app that wrote it
+    and when."""
+
+    show_requested = QtCore.Signal(str)
 
     def __init__(self, label, tooltip, parent=None):
         super(FileRow, self).__init__(parent)
         self.setToolTip(tooltip)
-        layout = QtWidgets.QHBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(6)
+        self._path = None
+        grid = QtWidgets.QGridLayout(self)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(6)
+        grid.setVerticalSpacing(0)
         self._label = field_label(label)
         self._name = ElidedLabel()
+        self._folder = icon_button(FOLDER_ICON, "Show the file in Explorer.")
+        self._folder.clicked.connect(lambda *_args: self.show_requested.emit(self._path or ""))
+        self._source = QtWidgets.QLabel()
         self._time = QtWidgets.QLabel()
         self._time.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
-        layout.addWidget(self._label)
-        layout.addWidget(self._name, 1)
-        layout.addWidget(self._time)
+        details = QtWidgets.QHBoxLayout()
+        details.setContentsMargins(0, 0, 0, 0)
+        details.setSpacing(6)
+        details.addWidget(self._source, 1)
+        details.addWidget(self._time)
+        grid.addWidget(self._label, 0, 0)
+        grid.addWidget(self._name, 0, 1)
+        grid.addWidget(self._folder, 0, 2)
+        grid.addLayout(details, 1, 1, 1, 2)
+        grid.setColumnStretch(1, 1)
         # Only once it has a parent: showing a parentless widget opens it as a window.
         self._label.setVisible(bool(label))
+        self._folder.setEnabled(False)
 
     def label_widget(self):
         return self._label
 
-    def show_file(self, path, when):
-        """`when` is file_time(path): None when nothing has been written there yet."""
+    def show_file(self, path, when, source):
+        """`when`, `source` are file_info(path): None when nothing has been written there yet."""
+        self._path = path
         self._name.set_full_text(os.path.basename(path))
         self._name.setToolTip(path)
+        self._folder.setEnabled(bool(when))
+        self._source.setText(source or ("App unknown" if when else ""))
+        self._source.setEnabled(bool(source))
         self._time.setText(when or "none yet")
         self._time.setEnabled(bool(when))
         font = self._time.font()
@@ -246,8 +327,11 @@ class FileRow(QtWidgets.QWidget):
         self._time.setFont(font)
 
     def show_message(self, text):
+        self._path = None
         self._name.set_full_text(text)
         self._name.setToolTip("")
+        self._folder.setEnabled(False)
+        self._source.setText("")
         self._time.setText("")
 
 
@@ -304,7 +388,8 @@ class TransferTab(QtWidgets.QWidget):
     def _build_local(self):
         card = Section("Local", "transfer_local",
                        "Hand off through this machine's temp folder, to or from any DCC.")
-        self._local_row = FileRow("", "The shared local file, and when it was last exported.")
+        self._local_row = FileRow("", "The shared local file: the app that exported it, and when.")
+        self._local_row.show_requested.connect(self._show_in_explorer)
         card.body_layout.addWidget(self._local_row)
         import_button = big_button("Import", "Import the last local export, from any DCC.")
         export_button = big_button("Export", "Export the selection for any DCC on this machine.")
@@ -343,8 +428,10 @@ class TransferTab(QtWidgets.QWidget):
         user_row.addWidget(self._user_combo, 1)
         layout.addLayout(user_row)
 
-        self._received_row = FileRow("Received", "What the picked user sent you, and when.")
-        self._sent_row = FileRow("Sent", "What you last sent the picked user, and when.")
+        self._received_row = FileRow("Received", "What the picked user sent you, from which app, and when.")
+        self._sent_row = FileRow("Sent", "What you last sent the picked user, from which app, and when.")
+        self._received_row.show_requested.connect(self._show_in_explorer)
+        self._sent_row.show_requested.connect(self._show_in_explorer)
         # Line the file names up under each other.
         width = max(user_label.sizeHint().width(),
                     self._received_row.label_widget().sizeHint().width(),
@@ -391,7 +478,7 @@ class TransferTab(QtWidgets.QWidget):
             return
         self._log.detail("{} users from {}".format(len(users), USER_CSV))
 
-        saved =cmds.optionVar(query=OPTVAR_USER) if cmds.optionVar(exists=OPTVAR_USER) else None
+        saved = cmds.optionVar(query=OPTVAR_USER) if cmds.optionVar(exists=OPTVAR_USER) else None
         if saved in users:
             self._user_combo.setCurrentIndex(users.index(saved))
             self._pick(saved)
@@ -431,7 +518,7 @@ class TransferTab(QtWidgets.QWidget):
 
     def _refresh_local(self):
         path = local_file()
-        self._local_row.show_file(path, file_time(path))
+        self._local_row.show_file(path, *file_info(path))
 
     def _refresh_server(self):
         if not self._users_loaded:
@@ -452,11 +539,11 @@ class TransferTab(QtWidgets.QWidget):
         def done(result, _error):
             if request != self._server_request:
                 return
-            received_time, sent_time = result if result else (None, None)
-            self._received_row.show_file(received, received_time)
-            self._sent_row.show_file(sent, sent_time)
+            received_info, sent_info = result if result else ((None, None), (None, None))
+            self._received_row.show_file(received, *received_info)
+            self._sent_row.show_file(sent, *sent_info)
 
-        run_in_thread(self, lambda: (file_time(received), file_time(sent)), done)
+        run_in_thread(self, lambda: (file_info(received), file_info(sent)), done)
 
     def showEvent(self, event):
         super(TransferTab, self).showEvent(event)
@@ -473,8 +560,17 @@ class TransferTab(QtWidgets.QWidget):
     def _option(self, index):
         return self._options[IMPORT_OPTIONS[index][0]].isChecked()
 
+    def _show_in_explorer(self, path):
+        if path and os.path.isfile(path):
+            show_in_explorer(path)
+        else:
+            self._log("That file isn't there any more.", "warn")
+            self.refresh()
+
     def _import(self, path):
-        self._log.detail("File: {} (written {})".format(path, file_time(path) or "never"))
+        when, source = file_info(path)
+        self._log.detail("File: {} (written {}, from {})".format(
+            path, when or "never", source or "an unknown app"))
         self._log.detail("FBX preset '{}': {}".format(FBX_PRESET, ", ".join(
             "{} {}".format(label, "on" if self._option(index) else "off")
             for index, (_key, label, _default, _tip) in enumerate(IMPORT_OPTIONS))))

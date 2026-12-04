@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """
 The GSPipeline panel: one panel for the studio tools, docked at the left of
-Maya's main window. It can be moved to another dock, but it never stays
-floating: opening it docks a floating panel back on the left, since a floating
-one couldn't be docked back where it was (Sonny, 2026-12-03).
+Maya's main window. Its Pop Out / Dock button (or a drag) puts it in a window of
+its own and back. It never stays floating: opening it (Maya's launch, the shelf,
+the hotkey) docks a floating panel back on the left.
 
     import gs_panel
     gs_panel.toggle()                       # Ctrl+Shift+G
@@ -26,7 +26,7 @@ import maya.OpenMayaUI as omui  # noqa: E402
 import maya.utils  # noqa: E402
 
 import gs_usage  # noqa: E402
-from gs_qt import QtWidgets, widget_pointer, wrapInstance  # noqa: E402
+from gs_qt import QtCore, QtWidgets, widget_pointer, wrapInstance  # noqa: E402
 
 from .framework import OBJECT_NAME, PipelinePanel  # noqa: E402
 
@@ -34,6 +34,8 @@ CONTROL = "GSPipelinePanelWorkspaceControl"
 LABEL = "GSPipeline"
 WIDTH = 330
 MIN_WIDTH = 280
+# A popped-out panel keeps the dock's width and is at most this tall.
+FLOAT_HEIGHT = 760
 
 # Run by Maya to rebuild the panel when it restores a layout. It may run before
 # the studio startup has put GSPipeline on sys.path, so it finds it through the
@@ -80,7 +82,7 @@ def _fill(control):
     for old in control.findChildren(QtWidgets.QWidget, OBJECT_NAME):
         old.setParent(None)
         old.deleteLater()
-    panel = PipelinePanel(_categories())
+    panel = PipelinePanel(_categories(), is_floating=_is_floating, toggle_floating=_toggle_floating)
     omui.MQtUtil.addWidgetToMayaLayout(widget_pointer(panel), widget_pointer(control))
     return panel
 
@@ -102,15 +104,57 @@ def _watch():
     cmds.workspaceControl(CONTROL, edit=True, visibleChangeCommand=_ensure_filled)
 
 
+def _is_floating():
+    return bool(cmds.workspaceControl(CONTROL, exists=True)
+                and cmds.workspaceControl(CONTROL, query=True, floating=True))
+
+
 def _dock_if_floating():
     """Dock a floating panel back at the left of the main window."""
     try:
-        if cmds.workspaceControl(CONTROL, query=True, floating=True):
+        if _is_floating():
             cmds.workspaceControl(CONTROL, edit=True, dockToMainWindow=("left", False))
     except Exception:
         traceback.print_exc()
         cmds.warning("[GSPipeline] Couldn't dock the panel back. "
                      "Windows > Workspaces > Reset Current puts it back.")
+
+
+def _toggle_floating():
+    """The panel's Pop Out / Dock button. Deferred: the click comes from inside the
+    control that is about to move."""
+    maya.utils.executeDeferred(_switch_floating)
+
+
+def _switch_floating():
+    if _is_floating():
+        _dock_if_floating()
+    else:
+        try:
+            control = _control()
+            corner = control.mapToGlobal(QtCore.QPoint(0, 0))
+            size = (max(control.width(), WIDTH), min(control.height(), FLOAT_HEIGHT))
+            cmds.workspaceControl(CONTROL, edit=True, floating=True)
+            # Maya places the new window once it is idle: size it after that.
+            maya.utils.executeDeferred(lambda: _place_window(corner, size))
+        except Exception:
+            traceback.print_exc()
+            cmds.warning("[GSPipeline] Couldn't pop the panel out, see the Script Editor.")
+    panel = _panel_in(_control())
+    if panel is not None:
+        panel.refresh_window_button()
+
+
+def _place_window(corner, size):
+    """Put the popped-out panel's window where the dock was, at a size that fits the tools."""
+    control = _control()
+    if control is None or not _is_floating():
+        return
+    window = control.window()
+    if window.objectName() == "MayaWindow":    # not floating after all
+        return
+    window.resize(*size)
+    window.move(corner + QtCore.QPoint(24, 24))
 
 
 def _after_launch():

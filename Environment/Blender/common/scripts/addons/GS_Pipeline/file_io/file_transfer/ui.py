@@ -13,6 +13,7 @@ from .config import INDIVIDUAL_MODE, SERVER_DIR, server_stem, username
 from .file_status import ServerFiles, local_row
 from .server import ServerStatus
 from .smoothing_groups import fbx_supports_smoothing_groups
+from .source import show_in_explorer
 from .transfer import individual_mode, local_location, run_export, run_import
 
 
@@ -189,6 +190,22 @@ class GS_OT_check_server(Operator):
         return {'FINISHED'}
 
 
+class GS_OT_show_transfer_file(Operator):
+    bl_idname = "gs.show_transfer_file"
+    bl_label = "Show in Explorer"
+    bl_description = "Show the file in Explorer"
+
+    filepath: StringProperty(options={'HIDDEN', 'SKIP_SAVE'})
+
+    def execute(self, context):
+        if not os.path.exists(self.filepath):
+            self.report({'WARNING'}, "That file isn't there any more")
+            ServerFiles.clear()
+            return {'CANCELLED'}
+        show_in_explorer(self.filepath)
+        return {'FINISHED'}
+
+
 # ---------------------------------------------------------------------------
 # Draw (the panel calls it under File I/O > GS File Transfer)
 # ---------------------------------------------------------------------------
@@ -224,13 +241,26 @@ def _draw_transfer_buttons(layout, import_op, export_op):
     row.operator(export_op, text="Export", icon='EXPORT')
 
 
-def _draw_file_row(layout, icon, name, when):
-    """One file line: its name, and when it was written on the right."""
-    row = layout.row()
-    row.label(text=name, icon=icon)
-    right = row.row()
-    right.alignment = 'RIGHT'
-    right.label(text=when)
+def _draw_file_row(layout, icon, info):
+    """One file on two lines: its name and a folder button, then the app that wrote it
+    and when."""
+    column = layout.column(align=True)
+    top = column.row()
+    top.label(text=info.name, icon=icon)
+    folder = top.row()
+    folder.alignment = 'RIGHT'
+    folder.enabled = info.when is not None
+    folder.operator("gs.show_transfer_file", text="", icon='FILE_FOLDER',
+                    emboss=False).filepath = info.path
+
+    details = column.row()
+    source = details.row()
+    source.enabled = info.source is not None      # greyed while unknown
+    source.label(text=info.source or ("App unknown" if info.when else ""), icon='BLANK1')
+    when = details.row()
+    when.alignment = 'RIGHT'
+    when.enabled = info.when is not None
+    when.label(text=info.when or "none yet")
 
 
 def _draw_server_files(layout, context, gs_props, people):
@@ -243,8 +273,8 @@ def _draw_server_files(layout, context, gs_props, people):
         layout.label(text="Checking the files...", icon='TIME')
         return
     received, sent = rows
-    _draw_file_row(layout, 'IMPORT', *received)     # what they sent me
-    _draw_file_row(layout, 'EXPORT', *sent)         # what I last sent them
+    _draw_file_row(layout, 'IMPORT', received)      # what they sent me
+    _draw_file_row(layout, 'EXPORT', sent)          # what I last sent them
 
 
 def draw_file_transfer(layout, context):
@@ -255,7 +285,7 @@ def draw_file_transfer(layout, context):
 
     local = layout.box()
     local.label(text="Local", icon='HOME')
-    _draw_file_row(local, 'FILE', *local_row(context))
+    _draw_file_row(local, 'FILE', local_row(context))
     _draw_transfer_buttons(local, "gs.import_from_application", "gs.export_to_application")
 
     server = layout.box()
@@ -291,6 +321,7 @@ CLASSES = (
     IMPORT_OT_from_server,
     EXPORT_OT_to_server,
     GS_OT_check_server,
+    GS_OT_show_transfer_file,
     GSFileTransferProperties,
 )
 
