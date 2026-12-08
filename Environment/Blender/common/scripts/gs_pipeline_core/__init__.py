@@ -11,11 +11,16 @@ Responsibilities, run ONCE per Blender launch (not per file open):
   3. Enable the GS pipeline addons that should be on by default.
   4. Persist preferences only if something actually changed.
 
+Before any of that, when the private ``gs_studio`` package is deployed (it isn't in the
+public copy of the tools), it starts tool usage telemetry: Docs/Telemetry.md.
+
 Works on Blender 3.6, 4.x and 5.x (the ``filepaths.script_directories``
 collection exists in all of them).
 """
 
+import importlib.util
 import os
+import sys
 
 import addon_utils
 import bpy
@@ -137,6 +142,14 @@ def register():
     except Exception as e:  # never let setup break Blender startup
         print(f"[GS Pipeline] Failed to register extensions policy: {e}")
 
+    # Here, before Blender loads any add-on, so it sees every operator they register.
+    if importlib.util.find_spec("gs_studio") is not None:
+        try:
+            import gs_studio
+            gs_studio.register()
+        except Exception as e:  # never let telemetry break Blender startup
+            print(f"[GS Pipeline] Studio start-up failed: {e}")
+
     # A one-shot timer runs once at launch with full context available, instead
     # of a load_post handler that would re-run on every file open. Persistent,
     # because loading a file drops other timers, and a .blend opened at launch
@@ -147,5 +160,7 @@ def register():
 def unregister():
     print("[GS Pipeline] Unregistering.")
     extensions_policy.unregister()
+    if "gs_studio" in sys.modules:
+        sys.modules["gs_studio"].unregister()
     if bpy.app.timers.is_registered(_setup):
         bpy.app.timers.unregister(_setup)
