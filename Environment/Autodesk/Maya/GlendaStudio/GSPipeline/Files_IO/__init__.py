@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""GSPipeline panel > File I/O."""
+"""GS Pipeline panel > File I/O."""
 
 from gs_panel.framework import Category
 

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-GSPipeline panel > File I/O > Transfer: move an FBX between DCCs, either through
+GS Pipeline panel > File I/O > Transfer: move an FBX between DCCs, either through
 this user's tools folder (Local) or through the studio share (Server).
 
 Local is one shared file per user,
@@ -266,7 +266,7 @@ def export_transfer(file_path):
         write_source(file_path)
     except (IOError, OSError):
         traceback.print_exc()
-        cmds.warning("[GSPipeline] {}: couldn't write {}; the receiver won't see which app "
+        cmds.warning("[GS Pipeline] {}: couldn't write {}; the receiver won't see which app "
                      "this came from.".format(TOOL_NAME, source_file(file_path)))
 
 

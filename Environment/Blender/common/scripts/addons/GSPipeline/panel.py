@@ -1,6 +1,6 @@
 """The GS Pipeline sidebar panel, and the descriptors tools use to appear in it.
 
-    Category   File I/O, Review, Projects        a package under GS_Pipeline
+    Category   File I/O, Review, Projects        a package under GSPipeline
       Group    GS File Transfer, LOD Check...    a tool or project (a module or package)
         Tab    Materials, Modeling...            one screen of it: a draw function
 

@@ -5,7 +5,7 @@ GSPipeline startup script (Maya 2022+ / Python 3).
 Builds the GSPipeline menu and shelf from tool_config.py, plus
 Projects/project_config.py when it is deployed. Groups become (possibly nested)
 submenus; tools become menu items and shelf buttons, and a tool with a "hotkey"
-gets that shortcut. The menu and the shelf both open with the GSPipeline panel
+gets that shortcut. The menu and the shelf both open with the GS Pipeline panel
 (gs_panel), which PANEL_HOTKEY toggles; tools that live in the panel have no
 entry of their own.
 
@@ -31,7 +31,7 @@ PROJECT_CONFIG = os.path.join(PROJECTS_DIR, "project_config.py")
 ICON_DIRS = [os.path.join(SCRIPT_DIR, "Icons"), os.path.join(PROJECTS_DIR, "Icons")]
 DEFAULT_ICON = "pythonFamily.png"
 
-MENU_LABEL = "GSPipeline"
+MENU_LABEL = "GS Pipeline"
 MENU_ID = "gspipelineMenu"
 SHELF_NAME = "GSPipeline"
 
@@ -43,7 +43,7 @@ HOTKEY_CATEGORY = "GSPipeline"
 # earlier version (Ctrl+Shift+G once opened GS File Transfer) is ours to rebind.
 HOTKEY_PREFIX = "GSPipeline_"
 
-PANEL_LABEL = "GSPipeline Panel"
+PANEL_LABEL = "GS Pipeline Panel"
 # Free in Maya 2022 and 2026; the key Blender's GS Pipeline and 3ds Max use too.
 PANEL_HOTKEY = "Ctrl+Shift+G"
 PANEL_SHOW = "import gs_panel; gs_panel.show(source='menu')"
@@ -65,7 +65,7 @@ def _resolve_icon(tool):
         icon_path = os.path.join(icons_dir, icon).replace("\\", "/")
         if os.path.exists(icon_path):
             return icon_path
-    print("[GSPipeline] Icon not found: {} (using default)".format(icon))
+    print("[GS Pipeline] Icon not found: {} (using default)".format(icon))
     return DEFAULT_ICON
 
 
@@ -78,7 +78,7 @@ def _index_tools(config):
     for tool in _tools(config):
         tool_id = tool.get("id")
         if not tool_id or tool_id in _tools_by_id:
-            cmds.warning('[GSPipeline] {} needs an "id" of its own in the config; it is left out.'
+            cmds.warning('[GS Pipeline] {} needs an "id" of its own in the config; it is left out.'
                          .format(tool.get("name", tool.get("script"))))
             continue
         _tools_by_id[tool_id] = tool
@@ -104,8 +104,8 @@ def run_tool(tool_id, source):
         _index_tools(_load_config())
     tool = _tools_by_id.get(tool_id)
     if tool is None:
-        cmds.warning("[GSPipeline] There is no tool '{}' any more. Rebuild the shelf from the "
-                     "GSPipeline menu.".format(tool_id))
+        cmds.warning("[GS Pipeline] There is no tool '{}' any more. Rebuild the shelf from the "
+                     "GS Pipeline menu.".format(tool_id))
         return
     path = os.path.join(SCRIPT_DIR, tool["script"]).replace("\\", "/")
     with gs_usage.using(tool_id, tool["name"], source):
@@ -162,7 +162,7 @@ def _build_shelf(entries, shelf, first=True):
 
 
 def _build_panel_button(shelf):
-    """The shelf's first button: the GSPipeline panel, ahead of the tools."""
+    """The shelf's first button: the GS Pipeline panel, ahead of the tools."""
     icon = os.path.join(SCRIPT_DIR, "Icons", PANEL_ICON).replace("\\", "/")
     has_icon = os.path.exists(icon)
     cmds.shelfButton(
@@ -225,7 +225,7 @@ def _bind_hotkey(name, hotkey, command):
     # answered for Ctrl+G, Group.)
     taken = cmds.hotkey(key, query=True, name=True, ctrlModifier=ctrl, altModifier=alt)
     if taken and not taken.startswith(HOTKEY_PREFIX):
-        cmds.warning("[GSPipeline] {} is already bound to '{}' in hotkey set '{}'; {} has no "
+        cmds.warning("[GS Pipeline] {} is already bound to '{}' in hotkey set '{}'; {} has no "
                      "shortcut.".format(hotkey, taken, hotkey_set, name))
         return
 
@@ -239,7 +239,7 @@ def _bind_hotkey(name, hotkey, command):
     name_command = cmds.nameCommand(name_command, annotation=name, command=ident,
                                     sourceType="mel") or name_command
     cmds.hotkey(keyShortcut=key, ctrlModifier=ctrl, altModifier=alt, name=name_command)
-    print("[GSPipeline] {} bound to {} (hotkey set '{}').".format(name, hotkey, hotkey_set))
+    print("[GS Pipeline] {} bound to {} (hotkey set '{}').".format(name, hotkey, hotkey_set))
 
 
 def _bind_hotkeys(config):
@@ -250,7 +250,7 @@ def _bind_hotkeys(config):
         try:
             _bind_hotkey(name, hotkey, command)
         except Exception as e:
-            cmds.warning("[GSPipeline] Could not bind {} for {}: {}".format(hotkey, name, e))
+            cmds.warning("[GS Pipeline] Could not bind {} for {}: {}".format(hotkey, name, e))
 
 
 def _load_config():
@@ -288,13 +288,13 @@ def createMenuAndShelf():
             _build_shelf(config, shelf, first=False)
         gs_shelves.replace_shelf(SHELF_NAME, fill_shelf)
 
-        print("[GSPipeline] Menu and shelf created.")
+        print("[GS Pipeline] Menu and shelf created.")
 
         # ---- Hotkeys ---- (each failure is warned about on its own)
         _bind_hotkeys(config)
 
     except Exception as e:
-        cmds.warning("[GSPipeline] Failed to create menu and shelf: {}".format(e))
+        cmds.warning("[GS Pipeline] Failed to create menu and shelf: {}".format(e))
         import traceback
         traceback.print_exc()
 

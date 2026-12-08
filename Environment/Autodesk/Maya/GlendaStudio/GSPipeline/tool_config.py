@@ -6,7 +6,7 @@ Defines exactly which tools appear in the GSPipeline menu/shelf, their order,
 their display names, and their icons. Nothing is inferred from filenames - if a
 script is not listed here, it is not loaded.
 
-Tools that have moved into the GSPipeline panel (gs_panel; File I/O so far) are
+Tools that have moved into the GS Pipeline panel (gs_panel; File I/O so far) are
 not listed: the panel is their only way in.
 
 Project tools go in Projects/project_config.py, never here.

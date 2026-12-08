@@ -34,19 +34,20 @@ MANAGED_DIR_NAME = "GSTools_Common"
 # Addons enabled automatically on launch. Kept version-aware for future
 # 3.6-vs-4.x divergence even though the current set is uniform across versions.
 COMMON_AUTO_ENABLE = [
-    "GS_Pipeline",
+    "GSPipeline",
     "GS_Texture_Validator",
     "s4_env_tools",
     "s4_vehicle_tools",
 ]
 
-# Addons that were merged elsewhere and must be force-disabled on launch so they
-# don't double-register operators/properties that now live in GS_Pipeline.
+# Addons that were merged or renamed and must be force-disabled on launch so they
+# don't double-register operators/properties that now live in GSPipeline.
 # Deploys are additive, so their folders can linger on artist machines.
 COMMON_FORCE_DISABLE = [
     "S4_Veh_Validator",
     "S4_Env_Validator",
     "GS_Asset_Validation",  # now GS Pipeline > Review > Asset Validation
+    "GS_Pipeline",  # renamed GSPipeline on 2026-12-08
 ]
 
 
@@ -98,7 +99,7 @@ def _setup():
         print(f"[GS Pipeline] Failed to register script directory: {e}")
 
     # Disable retired addons first so their operators/properties free up before
-    # GS_Pipeline re-registers the merged versions.
+    # GSPipeline re-registers the merged versions.
     for addon_name in COMMON_FORCE_DISABLE:
         try:
             if addon_name in bpy.context.preferences.addons:

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""GSPipeline panel > Tools: one click to Maya editors buried in its menus, and to tools with windows of their own."""
+"""GS Pipeline panel > Tools: one click to Maya editors buried in its menus, and to tools with windows of their own."""
 
 import importlib.util
 import os

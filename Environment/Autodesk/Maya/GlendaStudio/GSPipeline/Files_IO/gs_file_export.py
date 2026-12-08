@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""GSPipeline panel > File I/O > Export: FBX export for artists, as one file or one file per object."""
+"""GS Pipeline panel > File I/O > Export: FBX export for artists, as one file or one file per object."""
 
 import contextlib
 import os

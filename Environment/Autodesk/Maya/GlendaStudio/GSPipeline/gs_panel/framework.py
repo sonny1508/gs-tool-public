@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""The GSPipeline panel widget: Category > Group > Tab, the same shape as Blender's GS Pipeline.
+"""The GS Pipeline panel widget: Category > Group > Tab, the same shape as Blender's GS Pipeline.
 
 The panel carries its own dark theme (gs_style.panel_style), set once on the
 panel and inherited by every tab. Tabs build from the pieces below - Section
@@ -240,7 +240,7 @@ class ToolLog(object):
         self.lines.append(line)
         del self.lines[:-self.MAX_LINES]
         if level in ("warn", "error"):
-            cmds.warning("[GSPipeline] {}: {}".format(self.name, message))
+            cmds.warning("[GS Pipeline] {}: {}".format(self.name, message))
         if self.view is not None:
             self.view.append_line(line)
 

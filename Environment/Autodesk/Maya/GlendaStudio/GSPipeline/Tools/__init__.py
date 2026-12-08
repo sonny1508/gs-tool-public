@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""GSPipeline panel > Tools."""
+"""GS Pipeline panel > Tools."""
 
 from gs_panel.framework import Category
 

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-The GSPipeline panel: one panel for the studio tools, docked at the left of
+The GS Pipeline panel: one panel for the studio tools, docked at the left of
 Maya's main window. Its Pop Out / Dock button (or a drag) puts it in a window of
 its own and back. It never stays floating: opening it (Maya's launch, the shelf,
 the hotkey) docks a floating panel back on the left.
@@ -31,7 +31,7 @@ from gs_qt import QtCore, QtWidgets, widget_pointer, wrapInstance  # noqa: E402
 from .framework import OBJECT_NAME, PipelinePanel  # noqa: E402
 
 CONTROL = "GSPipelinePanelWorkspaceControl"
-LABEL = "GSPipeline"
+LABEL = "GS Pipeline"
 WIDTH = 330
 MIN_WIDTH = 280
 # A popped-out panel keeps the dock's width and is at most this tall.
@@ -96,7 +96,7 @@ def _ensure_filled(*_args):
             _fill(control)
     except Exception:
         traceback.print_exc()
-        cmds.warning("[GSPipeline] Couldn't build the panel, see the Script Editor.")
+        cmds.warning("[GS Pipeline] Couldn't build the panel, see the Script Editor.")
 
 
 def _watch():
@@ -117,7 +117,7 @@ def _dock_if_floating():
             cmds.workspaceControl(CONTROL, edit=True, dockToMainWindow=("left", False))
     except Exception:
         traceback.print_exc()
-        cmds.warning("[GSPipeline] Couldn't dock the panel back. "
+        cmds.warning("[GS Pipeline] Couldn't dock the panel back. "
                      "Windows > Workspaces > Reset Current puts it back.")
 
 
@@ -140,7 +140,7 @@ def _switch_floating():
             maya.utils.executeDeferred(lambda: _place_window(corner, size))
         except Exception:
             traceback.print_exc()
-            cmds.warning("[GSPipeline] Couldn't pop the panel out, see the Script Editor.")
+            cmds.warning("[GS Pipeline] Couldn't pop the panel out, see the Script Editor.")
     panel = _panel_in(_control())
     if panel is not None:
         panel.refresh_window_button()
@@ -171,7 +171,7 @@ def restore():
         _watch()
     except Exception:
         traceback.print_exc()
-        cmds.warning("[GSPipeline] Couldn't restore the panel, see the Script Editor.")
+        cmds.warning("[GS Pipeline] Couldn't restore the panel, see the Script Editor.")
     # Maya may still be laying out its saved workspace: dock it and check it once
     # Maya is idle.
     maya.utils.executeDeferred(_after_launch)

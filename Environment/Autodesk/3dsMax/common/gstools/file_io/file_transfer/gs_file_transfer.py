@@ -4,7 +4,7 @@ GS File Transfer - move an FBX between DCCs, either through this user's tools
 folder (Local) or through the studio share (Server).
 
 The 3ds Max side of the tool Maya (GSPipeline/Files_IO/gs_file_transfer.py) and
-Blender (GS_Pipeline/file_io/file_transfer) also have. The folders and file
+Blender (GSPipeline/file_io/file_transfer) also have. The folders and file
 names below are a contract between the three; change all three or none:
 
   Local   one shared file per user, whichever DCC wrote it or reads it:

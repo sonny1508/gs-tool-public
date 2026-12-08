@@ -115,7 +115,7 @@ def style_section_header(widget):
     return widget
 
 
-# The GSPipeline panel's own dark theme, darker than Maya's window grey so its
+# The GS Pipeline panel's own dark theme, darker than Maya's window grey so its
 # cards and text stand out. Every main button is studio red; orange is kept for
 # small accents (card stripes, the open tab, a focused field) because it is loud.
 PANEL = {
@@ -133,7 +133,7 @@ PANEL = {
 
 
 def panel_style(check_icon):
-    """Style sheet for the whole GSPipeline panel, set once on the panel itself.
+    """Style sheet for the whole GS Pipeline panel, set once on the panel itself.
 
     check_icon is the path of the tick drawn in a ticked checkbox.
 

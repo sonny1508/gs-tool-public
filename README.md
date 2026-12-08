@@ -20,8 +20,8 @@ installs into, so installing is a straight copy:
 | `Environment/Adobe/SubstancePainter` | `%USERPROFILE%\Documents\Adobe\Adobe Substance 3D Painter` |
 
 - **Maya** (2022 and 2026): everything lives in `GlendaStudio/`, wired into every Maya
-  version by `modules/GlendaStudio.mod`. Maya shows a **GSPipeline** menu and shelf, and
-  the older **GSTools** menu and shelf.
+  version by `modules/GlendaStudio.mod`. Maya shows a **GS Pipeline** menu and a GSPipeline
+  shelf, and the older **GSTools** menu and shelf.
 - **3ds Max** (2023, 2025, 2026, 2027): a **GSTools** menu in the main menu bar, built at
   startup.
 - **Blender** (3.6, 4.5, 5.2): a **GS Pipeline** tab in the 3D View sidebar, plus a few
