@@ -9,7 +9,7 @@ dispatch code needs to change.
 Each tool item is a dict:
     id          stable, unique key (used by launch() and by the shelf)
     label       text shown in the menu
-    icon        icon filename (resolved by Maya via XBMLANGPATH -> GSTools/icons)
+    icon        icon filename (resolved by Maya via XBMLANGPATH: GlendaStudio/icons, GSTools/icons)
     annotation  tooltip
     type        "python" | "mel" | "mel_source" | "special"  (see launcher.py)
       python:      module, function   (function may be omitted = run module body)

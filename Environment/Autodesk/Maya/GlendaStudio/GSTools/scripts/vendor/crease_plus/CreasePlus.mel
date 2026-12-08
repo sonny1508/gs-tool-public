@@ -1035,20 +1035,7 @@ if(`window -ex cpWin`){
     deleteUI cpWin;
 }
 
-// Get the XBMLANGPATH value
-string $xbm = `getenv "XBMLANGPATH"`;
-
-// Split it into individual paths using ';'
-string $paths[] = stringToStringArray($xbm, ";");
-
-// Take the first entry (your 192.168... path)
-string $basePath = $paths[0];
-
-// Normalize slashes (optional but recommended)
-$basePath = substituteAllString($basePath, "\\", "/");
-
-// Append your CP_Icons folder
-string $imgs = ($basePath + "/CP_Icons/");
+string $imgs = (`getenv "GSICONS"`) + "/CP_Icons/";
 
 window -t "CREASE+ v 1" -tbm 1 -tlb 1 -rtf 1 -mxb 0 -bgc 0.1 0.1 0.1 cpWin;
 
