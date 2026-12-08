@@ -67,7 +67,8 @@ if not exist "%SRC%" (
 :: bare name so they're excluded wherever they appear in the tree. Harmless for the
 :: per-DCC subtree copies (which don't contain these); essential for the full-root
 :: server push in install_server.bat.
-set "EXCLUDE_DIRS=.git .github .claude .vscode .idea __pycache__ __pycache_ Library"
+:: The repo's own Docs\ goes by full path: add-ons ship docs\ folders of their own.
+set EXCLUDE_DIRS=.git .github .claude .vscode .idea __pycache__ __pycache_ Library "%ROOT%\Docs"
 set "EXCLUDE_FILES=.gitignore .gitattributes *.pyc *.md"
 
 set "MODE=/E"
