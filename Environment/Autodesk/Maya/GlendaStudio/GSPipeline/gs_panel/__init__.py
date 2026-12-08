@@ -53,7 +53,8 @@ _UI_SCRIPT = (
 def _categories():
     """The panel's categories in bar order. Each tool module has a GROUP."""
     from Files_IO import CATEGORY as FILE_IO
-    return (FILE_IO,)
+    from Tools import CATEGORY as TOOLS
+    return (TOOLS, FILE_IO)
 
 
 def _control():
