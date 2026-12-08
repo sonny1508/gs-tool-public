@@ -3,6 +3,6 @@
 
 from gs_panel.framework import Category
 
-from . import maya_tools
+from . import launchers
 
-CATEGORY = Category("Tools", (maya_tools.GROUP,))
+CATEGORY = Category("Tools", (launchers.GROUP,))

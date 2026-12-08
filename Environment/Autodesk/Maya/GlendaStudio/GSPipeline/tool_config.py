@@ -49,7 +49,6 @@ TOOLS = [
     ("01 Modeling", [
         {"id": "edge_sensei", "name": "Edge Sensei",     "script": "Modeling/Edge_Sensei_UI.py",                  "icon": "Edge_Sensei_Icon.png"},
         {"id": "vertex_painter", "name": "Vertex Painter",  "script": "Modeling/Vertex_Painter_UI.py"},
-        {"id": "speed_workflow", "name": "Speed Workflow",  "script": "Modeling/Speed_Workflow/Speed_Workflow_UI.py"},
     ]),
 
     ("02 Normals", [
