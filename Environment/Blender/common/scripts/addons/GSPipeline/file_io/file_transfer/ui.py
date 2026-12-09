@@ -117,6 +117,19 @@ class EXPORT_OT_to_server(_NeedsServer, Operator):
 # ---------------------------------------------------------------------------
 # Properties
 # ---------------------------------------------------------------------------
+# The import and export toggles are the artist's preferences, remembered between
+# sessions and files rather than saved in each .blend.
+_PREF_PREFIX = "gs_file_transfer_"
+_SMOOTH_ANGLE = math.radians(30.0)
+
+_clear_normals = common.remembered(_PREF_PREFIX + "clear_normals", False)
+_merge_materials = common.remembered(_PREF_PREFIX + "merge_materials", True)
+_set_auto_smooth = common.remembered(_PREF_PREFIX + "set_auto_smooth", False)
+_smooth_angle = common.remembered(_PREF_PREFIX + "smooth_angle", _SMOOTH_ANGLE)
+_export_mesh_only = common.remembered(_PREF_PREFIX + "export_mesh_only", False)
+_export_smooth_groups = common.remembered(_PREF_PREFIX + "export_smooth_groups", False)
+
+
 class GSFileTransferProperties(bpy.types.PropertyGroup):
     export_mode: EnumProperty(
         name="Mode",
@@ -132,25 +145,25 @@ class GSFileTransferProperties(bpy.types.PropertyGroup):
         name="Clear Normal Data",
         description="Strip custom normals and sharp edges from imported meshes, "
                     "leaving plain smooth shading",
-        default=False,
+        default=False, get=_clear_normals[0], set=_clear_normals[1],
     )
     merge_materials: BoolProperty(
         name="Merge Materials",
         description="When the import duplicates a material because its name is taken "
                     "(Material.001, Material.002...), use the existing Material instead",
-        default=True,
+        default=True, get=_merge_materials[0], set=_merge_materials[1],
     )
     set_auto_smooth: BoolProperty(
         name="Set Auto Smooth",
         description="Run Blender's Shade Auto Smooth on imported meshes. "
                     "Off keeps the shading the FBX came with",
-        default=False,
+        default=False, get=_set_auto_smooth[0], set=_set_auto_smooth[1],
     )
     smooth_angle: FloatProperty(
         name="Angle",
         description="Maximum angle between face normals that will be considered as smooth",
         subtype='ANGLE',
-        default=math.radians(30.0),
+        default=_SMOOTH_ANGLE, get=_smooth_angle[0], set=_smooth_angle[1],
         min=0.0,
         max=math.pi,
     )
@@ -160,14 +173,14 @@ class GSFileTransferProperties(bpy.types.PropertyGroup):
         name="Mesh Only",
         description="Export only the selected meshes, leaving out the empties (nulls) that "
                     "hold the hierarchy. Meshes keep their position in the world",
-        default=False,
+        default=False, get=_export_mesh_only[0], set=_export_mesh_only[1],
     )
     export_smooth_groups: BoolProperty(
         name="Smoothing Groups (3ds Max)",
         description="Only when sending to 3ds Max: turn your sharp edges into smoothing groups. "
                     "In Max, tick 'Import Smoothing Groups'. Leave off for Maya and Blender, "
                     "or extra hard edges show up. Needs Blender 4.5 or newer",
-        default=False,
+        default=False, get=_export_smooth_groups[0], set=_export_smooth_groups[1],
     )
 
     # --- Server ---

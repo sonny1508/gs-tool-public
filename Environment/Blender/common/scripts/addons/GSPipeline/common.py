@@ -245,6 +245,7 @@ class ToolLog:
 # Preferences that last between sessions (the Maya tools keep these in
 # optionVars), in one JSON file in this Blender version's config folder. Keys
 # are prefixed by the tool. Values a project spec defines don't belong here.
+# GS Pipeline Settings > Reset Preferences empties the file.
 _PREFS_FILE = "gs_pipeline_prefs.json"
 _prefs = None
 
@@ -265,23 +266,58 @@ def _load_prefs():
     return _prefs
 
 
+_NUMBERS = (bool, int, float)
+
+
 def pref_get(key, default):
     value = _load_prefs().get(key, default)
+    if isinstance(default, _NUMBERS) and isinstance(value, _NUMBERS):
+        return type(default)(value)     # JSON keeps 1.0 as 1, and older files stored bools as 0 / 1
     return value if isinstance(value, type(default)) else default
 
 
 def pref_set(key, value):
     prefs = _load_prefs()
-    if prefs.get(key) == value:
+    if key in prefs and prefs[key] == value:
         return
     prefs[key] = value
+    _save_prefs()
+
+
+def pref_reset():
+    """Forget every remembered preference, so each tool is back on its defaults."""
+    _load_prefs().clear()
+    _save_prefs()
+    redraw_view3d()
+
+
+def _save_prefs():
     path = _prefs_path()
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as fh:
-            json.dump(prefs, fh, indent=2, sort_keys=True)
+            json.dump(_prefs, fh, indent=2, sort_keys=True)
     except OSError as exc:
         _LOG.warning("GS Pipeline: could not save preferences to %s: %s", path, exc)
+
+
+def remembered(key, default):
+    """get / set for a bpy property backed by the remembered preference ``key``.
+
+    Pass the property the same ``default`` too, for right-click Reset to Default.
+    An EnumProperty passes the item's number as ``default``. Module-level
+    functions, not lambdas in the class body: Blender evaluates (deferred)
+    annotations where module names don't reach a lambda's body.
+    """
+    kind = type(default)
+
+    def get(self):
+        return pref_get(key, default)
+
+    def set(self, value):
+        pref_set(key, kind(value))
+
+    return get, set
 
 
 # ----------------------------------------------------------------------------

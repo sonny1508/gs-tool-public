@@ -26,6 +26,10 @@ Tab = namedtuple("Tab", "label draw")
 # A tool or project, with its tabs in bar order.
 Group = namedtuple("Group", "id label tabs")
 
+# An operator GS Pipeline Settings lists under Operators: a button and its
+# shortcut, found in ``keymap`` (where register_keymap_items() put it).
+QuickOperator = namedtuple("QuickOperator", "idname label icon keymap")
+
 
 class Category:
     """A top-level category. ``modules`` are its tools / projects in bar order,
@@ -124,11 +128,21 @@ class GS_PT_Pipeline(bpy.types.Panel):
         else:
             self._draw(context)
 
+    def draw_header_preset(self, context):
+        self.layout.operator("gs_pipeline.settings", text="", icon='PREFERENCES', emboss=False)
+
     def _draw(self, context):
         layout = self.layout
         wm = context.window_manager
         category, group, tab = _active(wm)
-        if len(_categories) > 1:
+        if self.is_popover:     # a pop-up has no header: the gear goes on the category bar
+            bar = layout.row()
+            if len(_categories) > 1:
+                bar.row(align=True).prop(wm, "gs_category", expand=True)
+            else:
+                bar.label(text="")
+            bar.operator("gs_pipeline.settings", text="", icon='PREFERENCES', emboss=False)
+        elif len(_categories) > 1:
             layout.prop(wm, "gs_category", expand=True)
         if len(category.groups) > 1:
             layout.prop(wm, "gs_group", expand=True)
