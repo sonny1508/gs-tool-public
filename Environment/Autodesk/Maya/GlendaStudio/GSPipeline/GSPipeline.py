@@ -117,6 +117,13 @@ def run_tool(tool_id, source):
         exec(code, {"__name__": "__main__", "__file__": path})
 
 
+def has_tool(tool_id):
+    """True when run_tool knows tool_id (a menu, shelf or project tool)."""
+    if tool_id not in _tools_by_id:
+        _index_tools(_load_config())
+    return tool_id in _tools_by_id
+
+
 def _build_menu(entries, parent):
     """Recursively populate a menu from config entries."""
     if not entries:

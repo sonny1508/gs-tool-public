@@ -6,8 +6,8 @@ userSetup.py it finds on sys.path, so userSetup.py here calls run() at launch.
 
 The studio-only folder (studio/, left out of the public copy) is set up first,
 when it is deployed. The rest is queued with executeDeferred so it runs once the
-main window exists, in this order: studio plug-ins, GSTools menu, GSPipeline
-menu + shelf, studio shelves. Each is its own call, so one failing doesn't stop
+main window exists, in this order: the tool-window watch PureTool reopens tools
+with, studio plug-ins, GSTools menu, GSPipeline menu + shelf, studio shelves. Each is its own call, so one failing doesn't stop
 the others.
 
 Studio plug-ins are loaded here and set to autoload, rather than shipped in a
@@ -70,6 +70,11 @@ def _guarded(label, fn):
     return run
 
 
+def _watch_tool_windows():
+    import gs_tool_windows
+    gs_tool_windows.start()
+
+
 def _boot_gstools():
     import gstools
     gstools.boot()
@@ -109,6 +114,7 @@ def run():
             sys.path.append(STUDIO_DIR)
         _guarded("Studio set-up", _run_studio)()
 
+    maya.utils.executeDeferred(_guarded("Tool window watch", _watch_tool_windows))
     maya.utils.executeDeferred(_guarded("Studio plug-ins", _load_studio_plugins))
     maya.utils.executeDeferred(_guarded("GSTools", _boot_gstools))
     _guarded("GSPipeline", _import_gspipeline)()
