@@ -48,6 +48,14 @@ def scope_objects(context, collection, view_layer_only=True):
     return [obj for obj in source if layer.get(obj.name) is not None]
 
 
+def depth(obj):
+    """How many parents ``obj`` has: 0 at the top of the hierarchy."""
+    count = 0
+    while obj.parent is not None:
+        obj, count = obj.parent, count + 1
+    return count
+
+
 def ensure_object_mode(context):
     if context.mode != 'OBJECT' and context.view_layer.objects.active is not None:
         bpy.ops.object.mode_set(mode='OBJECT')
