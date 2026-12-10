@@ -7,8 +7,9 @@ userSetup.py it finds on sys.path, so userSetup.py here calls run() at launch.
 The studio-only folder (studio/, left out of the public copy) is set up first,
 when it is deployed. The rest is queued with executeDeferred so it runs once the
 main window exists, in this order: the tool-window watch PureTool reopens tools
-with, studio plug-ins, GSTools menu, GSPipeline menu + shelf, studio shelves. Each is its own call, so one failing doesn't stop
-the others.
+with, studio plug-ins, GSTools menu, GSPipeline menu + shelf, the GS Pipeline panel
+(when it was open last session), studio shelves. Each is its own call, so one failing
+doesn't stop the others.
 
 Studio plug-ins are loaded here and set to autoload, rather than shipped in a
 pluginPrefs.mel, which Maya rewrites on exit. Our deferred call runs before
@@ -90,6 +91,11 @@ def _point_nitropoly_hotkeys():
     actions.register_hotkeys(create=False)
 
 
+def _reopen_panel():
+    import gs_panel
+    gs_panel.reopen()
+
+
 def _run_studio():
     import gs_studio
     gs_studio.run()
@@ -125,4 +131,6 @@ def run():
     maya.utils.executeDeferred(_guarded("GSTools", _boot_gstools))
     maya.utils.executeDeferred(_guarded("NitroPoly hotkeys", _point_nitropoly_hotkeys))
     _guarded("GSPipeline", _import_gspipeline)()
+    # After GSPipeline's own queued build, which binds the shortcut the panel shows.
+    maya.utils.executeDeferred(_guarded("GS Pipeline panel", _reopen_panel))
     maya.utils.executeDeferred(_guarded("Studio shelves", _load_studio_shelves))

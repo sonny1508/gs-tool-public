@@ -143,7 +143,7 @@ def panel_style(check_icon):
     nav="true" (a tab button), primary="true" (a main action), dim="true"
     (a secondary label), subheading="true" (a group inside a card),
     GSIconButton, GSHeaderToggle (an on/off switch in a card's title bar),
-    GSWindowButton (the Pop Out / Dock strip above the tabs).
+    GSShortcutStrip (the strip above the tabs) and GSKeycap (one key of the panel's shortcut).
     """
     p = dict(PANEL)
     p.update(
@@ -177,10 +177,9 @@ QRadioButton::indicator:checked {{ border-color: {orange};
         stop:0 {orange}, stop:0.5 {orange}, stop:0.6 {input}, stop:1 {input}); }}
 
 #GSNavBarTop {{ background-color: {bar}; }}
-QToolButton#GSWindowButton {{ background-color: {bar}; color: {text_dim}; border: none;
-    border-bottom: 1px solid {border}; padding: 2px 8px; }}
-QToolButton#GSWindowButton:hover {{ background-color: {button}; color: {text}; }}
-QToolButton#GSWindowButton:pressed {{ background-color: {button_pressed}; }}
+#GSShortcutStrip {{ background-color: {bar}; border-bottom: 1px solid {border}; }}
+QLabel#GSKeycap {{ color: {text_dim}; background-color: {card}; border: 1px solid {border};
+    border-bottom-width: 2px; border-radius: 3px; padding: 0px 4px; }}
 QToolButton[nav="true"] {{ background: transparent; color: {text_dim}; border: none;
     border-bottom: 2px solid transparent; padding: 4px 10px; }}
 QToolButton[nav="true"]:hover {{ color: {text}; }}

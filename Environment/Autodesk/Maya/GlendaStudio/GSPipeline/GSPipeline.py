@@ -48,6 +48,9 @@ PANEL_LABEL = "GS Pipeline Panel"
 PANEL_HOTKEY = "Ctrl+Shift+G"
 PANEL_SHOW = "import gs_panel; gs_panel.show(source='menu')"
 PANEL_TOGGLE = "import gs_panel; gs_panel.toggle(source={!r})"
+# Read by gs_panel, which shows the shortcut at the top of the panel. Kept as a
+# string rather than imported: gs_panel loads Qt, this file must not.
+PANEL_SHORTCUT_OPTVAR = "gs_panel_shortcut"
 # Drop an icon with this name in Icons/ to replace the default one on the shelf.
 PANEL_ICON = "GSPipeline_Panel_Icon.ico"
 
@@ -219,6 +222,7 @@ def _ensure_editable_hotkey_set():
 
 
 def _bind_hotkey(name, hotkey, command):
+    """Bind `hotkey` to `command`. False when the artist has the key bound to something else."""
     key, ctrl, alt = _parse_hotkey(hotkey)
     ident = HOTKEY_PREFIX + "".join(c if c.isalnum() else "_" for c in name)
     name_command = ident + "NameCommand"
@@ -234,7 +238,7 @@ def _bind_hotkey(name, hotkey, command):
     if taken and not taken.startswith(HOTKEY_PREFIX):
         cmds.warning("[GS Pipeline] {} is already bound to '{}' in hotkey set '{}'; {} has no "
                      "shortcut.".format(hotkey, taken, hotkey_set, name))
-        return
+        return False
 
     # default=True keeps it out of the user's saved runtime commands, so it is
     # made fresh each session; on a menu rebuild within the session it already exists.
@@ -247,6 +251,7 @@ def _bind_hotkey(name, hotkey, command):
                                     sourceType="mel") or name_command
     cmds.hotkey(keyShortcut=key, ctrlModifier=ctrl, altModifier=alt, name=name_command)
     print("[GS Pipeline] {} bound to {} (hotkey set '{}').".format(name, hotkey, hotkey_set))
+    return True
 
 
 def _bind_hotkeys(config):
@@ -255,9 +260,15 @@ def _bind_hotkeys(config):
                  for tool in _tools(config) if tool.get("hotkey") and _listed(tool)]
     for name, hotkey, command in bindings:
         try:
-            _bind_hotkey(name, hotkey, command)
+            bound = _bind_hotkey(name, hotkey, command)
         except Exception as e:
+            bound = False
             cmds.warning("[GS Pipeline] Could not bind {} for {}: {}".format(hotkey, name, e))
+        if name == PANEL_LABEL:
+            if bound:
+                cmds.optionVar(stringValue=(PANEL_SHORTCUT_OPTVAR, hotkey))
+            else:
+                cmds.optionVar(remove=PANEL_SHORTCUT_OPTVAR)
 
 
 def _load_config():
