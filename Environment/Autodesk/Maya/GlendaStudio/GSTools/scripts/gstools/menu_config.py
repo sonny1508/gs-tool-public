@@ -39,9 +39,6 @@ MENU = [
         "label": "Tools",
         "icon": "toolSettings.png",
         "items": [
-            {"id": "nitropoly", "label": "Nitropoly", "icon": "nitropoly.png",
-             "type": "python", "module": "NitroPoly", "function": "main",
-             "annotation": "Nitropoly modeling toolset."},
             {"id": "crease_tool", "label": "Crease Tool", "icon": "CP_Icons/sp_crease.png",
              "type": "mel_source", "source": "vendor/crease_plus/CreasePlus.mel",
              "annotation": "CreasePlus crease toolset."},
@@ -246,7 +243,7 @@ SHELF = [
     None,
     "set_edge_length", "snap_vertex", "advance_snap_vertex",
     None,
-    "nitropoly", "quad_remesher",
+    "quad_remesher",
     None,
     "create_bbox", "refreeze_transform", "circle_tool", "vertex_color_manager", "uvset_manager",
     "renamer", "smooth_normal", "normal_tweakage", "normal_tool", "unlock_normal",

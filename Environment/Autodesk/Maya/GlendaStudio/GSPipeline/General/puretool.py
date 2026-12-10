@@ -106,6 +106,12 @@ def _is_maya_panel(window):
     return any(name.endswith("WorkspaceControl") for name in names)
 
 
+def _is_maya_dock(window):
+    """A dockControl that floats. Its controls' paths start at MayaWindow, so on the board
+    they stop resolving and the tool silently reads its defaults (or errors)."""
+    return window.inherits("QDockWidget") or window.metaObject().className() == "QmayaDockWidget"
+
+
 def _launch(tool_id):
     """Open a studio tool by its id, wherever it is listed. False when no list has it."""
     from Tools import launchers
@@ -955,6 +961,10 @@ class PureTool(QtWidgets.QWidget):
             return None
         if _is_maya_panel(window):
             self.set_status("Maya's own panels dock into Maya, not the board.", "warn")
+            return None
+        if _is_maya_dock(window):
+            self.set_status("A tool that docks into Maya can't go on the board: it would stop "
+                            "reading its settings.", "warn")
             return None
         if self._folded:
             self.set_folded(False)

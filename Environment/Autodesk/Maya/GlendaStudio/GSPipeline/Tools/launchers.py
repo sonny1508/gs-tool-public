@@ -39,6 +39,8 @@ MODELING = (
      "Select every Nth edge along the loop or ring of the selected edges."),
     ("speed_workflow", "Speed Workflow", "Modeling/Speed_Workflow/speed_workflow.py",
      "Booleans, bevels, topology, UV and ID-colour helpers."),
+    ("nitropoly", "NitroPoly", "Modeling/NitroPoly/nitropoly.py",
+     "Selection, connect, topology and loop tools in one window."),
 )
 
 

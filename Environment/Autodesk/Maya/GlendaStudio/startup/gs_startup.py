@@ -84,6 +84,12 @@ def _import_gspipeline():
     import GSPipeline  # noqa: F401  (queues its own menu + shelf build on import)
 
 
+def _point_nitropoly_hotkeys():
+    """Artists' NitroPoly hotkeys are runtime commands kept in their prefs: aim them at today's code."""
+    from Modeling.NitroPoly import actions
+    actions.register_hotkeys(create=False)
+
+
 def _run_studio():
     import gs_studio
     gs_studio.run()
@@ -117,5 +123,6 @@ def run():
     maya.utils.executeDeferred(_guarded("Tool window watch", _watch_tool_windows))
     maya.utils.executeDeferred(_guarded("Studio plug-ins", _load_studio_plugins))
     maya.utils.executeDeferred(_guarded("GSTools", _boot_gstools))
+    maya.utils.executeDeferred(_guarded("NitroPoly hotkeys", _point_nitropoly_hotkeys))
     _guarded("GSPipeline", _import_gspipeline)()
     maya.utils.executeDeferred(_guarded("Studio shelves", _load_studio_shelves))
