@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ApplicationPackage SchemaVersion="1.0"
+    AutodeskProduct="3ds Max"
+    ProductType="Application"
+    Name="GlendaStudio"
+    Description="Glenda Studio tools for 3ds Max"
+    AppVersion="1.0.0"
+    ProductCode="{0813BAEA-C1EF-4576-8900-D058AD392205}"
+    UpgradeCode="{B18D326C-E9F7-43D3-A874-C407271DEB3E}">
+
+    <CompanyDetails Name="Glenda Studio" />
+
+    <RuntimeRequirements OS="Win64" Platform="3ds Max" SeriesMin="2023" SeriesMax="2099" />
+
+    <Components Description="macroscripts parts">
+        <RuntimeRequirements OS="Win64" Platform="3ds Max" SeriesMin="2023" SeriesMax="2099" />
+        <ComponentEntry ModuleName="./Contents/macroscripts/01_General/Material_ID_Remapper.mcr" />
+        <ComponentEntry ModuleName="./Contents/macroscripts/01_General/Material_Manager.mcr" />
+        <ComponentEntry ModuleName="./Contents/macroscripts/01_General/Poly_Smoother.mcr" />
+        <ComponentEntry ModuleName="./Contents/macroscripts/01_General/Texel_Density.mcr" />
+        <ComponentEntry ModuleName="./Contents/macroscripts/02_UV/UV_Tools.mcr" />
+        <ComponentEntry ModuleName="./Contents/macroscripts/03_Normals/Custom_Normals_Tool.mcr" />
+        <ComponentEntry ModuleName="./Contents/macroscripts/04_Review/Scene_Checker.mcr" />
+        <ComponentEntry ModuleName="./Contents/macroscripts/05_File_IO/GS_File_Exporter.mcr" />
+        <ComponentEntry ModuleName="./Contents/macroscripts/05_File_IO/GS_File_Transfer.mcr" />
+    </Components>
+
+    <Components Description="light icon paths parts">
+        <RuntimeRequirements OS="Win64" Platform="3ds Max" SeriesMin="2023" SeriesMax="2099" />
+        <ComponentEntry ModuleName="./Contents/icons" />
+    </Components>
+    <Components Description="dark icon paths parts">
+        <RuntimeRequirements OS="Win64" Platform="3ds Max" SeriesMin="2023" SeriesMax="2099" />
+        <ComponentEntry ModuleName="./Contents/icons" />
+    </Components>
+
+    <!-- Pre-start-up, so the vendor tools are in place before their loaders below run. -->
+    <Components Description="pre-start-up scripts parts">
+        <RuntimeRequirements OS="Win64" Platform="3ds Max" SeriesMin="2023" SeriesMax="2099" />
+        <ComponentEntry ModuleName="./Contents/scripts/startup/gs_vendor_setup.ms" />
+    </Components>
+
+    <Components Description="post-start-up scripts parts">
+        <RuntimeRequirements OS="Win64" Platform="3ds Max" SeriesMin="2023" SeriesMax="2099" />
+        <ComponentEntry ModuleName="./Contents/scripts/startup/UVTools_loader.mse" />
+        <ComponentEntry ModuleName="./Contents/scripts/startup/polysmoother_autoload.mse" />
+        <ComponentEntry ModuleName="./Contents/scripts/startup/gs_menu_startup.ms" />
+    </Components>
+
+</ApplicationPackage>

@@ -15,15 +15,16 @@ installs into, so installing is a straight copy:
 | Folder                               | Copies into                                           |
 | ------------------------------------ | ----------------------------------------------------- |
 | `Environment/Autodesk/Maya`          | `%USERPROFILE%\Documents\maya`                        |
-| `Environment/Autodesk/3dsMax`        | `%LOCALAPPDATA%\Autodesk\3dsMax`                      |
+| `Environment/Autodesk/3dsMax`        | `%APPDATA%\Autodesk\ApplicationPlugins`               |
 | `Environment/Blender`                | `%APPDATA%\Blender Foundation\Blender`                |
 | `Environment/Adobe/SubstancePainter` | `%USERPROFILE%\Documents\Adobe\Adobe Substance 3D Painter` |
 
 - **Maya** (2022 and 2026): everything lives in `GlendaStudio/`, wired into every Maya
   version by `modules/GlendaStudio.mod`. Maya shows a **GS Pipeline** menu and a GSPipeline
   shelf, and the older **GSTools** menu and shelf.
-- **3ds Max** (2023, 2025, 2026, 2027): a **GSTools** menu in the main menu bar, built at
-  startup.
+- **3ds Max** (2023 and later): everything is in `GlendaStudio.bundle`, an Autodesk plugin
+  bundle that every Max version from 2023 on loads. A **GSTools** menu in the main menu bar,
+  built at startup.
 - **Blender** (3.6, 4.5, 5.2): a **GS Pipeline** tab in the 3D View sidebar, plus a few
   add-ons. A startup script enables them.
 - **Substance 3D Painter**: a **GS Pipeline** menu, a PBR validator filter, and GS Asset
@@ -36,8 +37,12 @@ application's folder into your user profile and closes when it's done. To instal
 application only, run its installer under `Deploy\`, for example
 `Deploy\Autodesk\Maya\maya_install_user.bat`.
 
-The installers only add and update files, with one exception: `Documents\maya\GlendaStudio`
-is made an exact copy of the repo's, so keep your own Maya scripts somewhere else.
+The installers only add and update files, with two exceptions: `Documents\maya\GlendaStudio`
+and 3ds Max's `ApplicationPlugins\GlendaStudio.bundle` are made exact copies of the repo's,
+so keep your own scripts somewhere else.
+
+To take the 3ds Max tools off again, close 3ds Max and run
+`Deploy\Autodesk\3dsMax\3dsmax_uninstall_user.bat`. It removes them from every 3ds Max version.
 
 Restart the application afterwards.
 
