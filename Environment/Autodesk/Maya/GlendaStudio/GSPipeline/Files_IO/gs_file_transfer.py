@@ -10,7 +10,8 @@ name only the two artists: [sender]_to_[receiver].fbx, in the sender's folder.
 Beside each FBX, a .json of the same name says which app and version wrote it,
 and that scene's linear unit.
 The tab shows those files with that app and when they were written, so a stale
-one is obvious before it is imported.
+one is obvious before it is imported. A file from a Z-up app has the FBX's axis
+turn moved into its geometry on import (AXES).
 
 All FBX settings live in _core/gs_fbx.py (the 'transfer' preset), shared with
 File Export, so the two can't leak sticky plug-in state into each other.
@@ -26,6 +27,7 @@ import sys
 import time
 import traceback
 
+import maya.api.OpenMaya as om
 import maya.cmds as cmds
 
 _CORE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "_core")
@@ -209,20 +211,36 @@ def write_source(fbx_path):
                    "unit": scene_unit()}, handle)
 
 
-def read_source(fbx_path, fbx_mtime):
-    """'Maya 2026 \u00b7 centimeter', 'Blender 4.5.3 \u00b7 meter'..., or None when unknown. File system only."""
+def read_source_data(fbx_path, fbx_mtime):
+    """The .json's contents, or None when it is missing, unreadable or older than its FBX.
+    File system only."""
     path = source_file(fbx_path)
     try:
         if os.path.getmtime(path) + SOURCE_SLACK < fbx_mtime:
             return None
         with open(path, "r", encoding="utf-8") as handle:
             data = json.load(handle)
-        name = " ".join(str(data[key]) for key in ("app", "version") if data.get(key))
-        if name and data.get("unit"):
-            name += u" \u00b7 " + str(data["unit"])
-        return name or None
-    except (OSError, ValueError, TypeError, AttributeError):
+    except (OSError, ValueError):
         return None
+    return data if isinstance(data, dict) else None
+
+
+def read_source(fbx_path, fbx_mtime):
+    """'Maya 2026 \u00b7 centimeter', 'Blender 4.5.3 \u00b7 meter'..., or None when unknown. File system only."""
+    data = read_source_data(fbx_path, fbx_mtime) or {}
+    name = " ".join(str(data[key]) for key in ("app", "version") if data.get(key))
+    if name and data.get("unit"):
+        name += u" \u00b7 " + str(data["unit"])
+    return name or None
+
+
+def source_app(fbx_path):
+    """'Maya', 'Blender', '3ds Max', or None when unknown."""
+    try:
+        data = read_source_data(fbx_path, os.path.getmtime(fbx_path))
+    except OSError:
+        return None
+    return str(data["app"]) if data and data.get("app") else None
 
 
 def file_info(path):
@@ -239,14 +257,173 @@ def show_in_explorer(path):
     subprocess.Popen('explorer /select,"{}"'.format(os.path.normpath(path)))
 
 
+# ============================================================================
+# AXES
+# ============================================================================
+# Blender's exporter and Autodesk's FBX plug-ins turn between up axes by rotating
+# the root objects, so a file from a Z-up app lands in Maya with a 90 deg X on its
+# roots and the source app's rotations re-read in the wrong axes. After import that
+# turn is moved into the geometry: nothing moves, and every object reads the
+# rotation, scale and pivot it had in the source app, in Maya's axes.
+
+# The up axis of each app that writes transfer files (its .json's "app"). Same table
+# in the Blender and 3ds Max tools.
+APP_UP_AXIS = {"Maya": "y", "Blender": "z", "3ds Max": "z"}
+
+# Carries Z-up geometry into Y-up: +Z becomes +Y, +Y becomes -Z (rotate X -90).
+_Z_UP_TO_Y_UP = om.MMatrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+
+# Every channel the step rewrites; a node with one locked or driven is left alone.
+_CHANNELS = ("tx", "ty", "tz", "rx", "ry", "rz", "sx", "sy", "sz",
+             "shxy", "shxz", "shyz", "rax", "ray", "raz")
+
+
+def axis_turn(app):
+    """The matrix carrying the source app's geometry into this scene's axes, or None
+    when the import leaves no turn to move."""
+    if APP_UP_AXIS.get(app) == "z" and cmds.upAxis(query=True, axis=True) == "y":
+        return _Z_UP_TO_Y_UP
+    return None
+
+
+def _transforms():
+    return [node for node in cmds.ls(type="transform", long=True) or []
+            if cmds.nodeType(node) != "joint"]
+
+
+def local_matrices():
+    """{transform: local matrix}, to find afterwards what an import added or changed."""
+    return {node: cmds.getAttr(node + ".matrix") for node in _transforms()}
+
+
+def imported_transforms(before):
+    """Transforms added or changed since `before` (local_matrices()) and everything under
+    them, which would otherwise move with their parent's turn. Parents first."""
+    changed = {node for node in _transforms() if before.get(node) != cmds.getAttr(node + ".matrix")}
+    if changed:
+        below = cmds.listRelatives(list(changed), allDescendents=True, type="transform",
+                                   fullPath=True) or []
+        changed.update(node for node in below if cmds.nodeType(node) != "joint")
+    return sorted(changed, key=lambda node: node.count("|"))
+
+
+def _why_not_turned(node):
+    """Why the turn stays on this node, or None."""
+    if len(cmds.listRelatives(node, allParents=True, fullPath=True) or []) > 1:
+        return "instanced"
+    for channel in _CHANNELS:
+        if not cmds.getAttr("{}.{}".format(node, channel), settable=True):
+            return "{} is locked or driven".format(channel)
+    for shape in cmds.listRelatives(node, shapes=True, fullPath=True) or []:
+        kind = cmds.nodeType(shape)
+        if kind == "locator":
+            continue
+        if kind != "mesh":
+            return "has a {}".format(kind)
+        if cmds.getAttr(shape + ".intermediateObject"):
+            return "has construction history"
+        if len(cmds.listRelatives(shape, allParents=True, fullPath=True) or []) > 1:
+            return "its mesh is instanced"
+        if cmds.ls(cmds.listHistory(shape, pruneDagObjects=True) or [], type="geometryFilter"):
+            return "has a deformer"
+    return None
+
+
+def _ui_degrees(radians):
+    return om.MAngle(radians).asUnits(om.MAngle.uiUnit())
+
+
+def _turn_mesh(node, shape, turn):
+    """Rotate a mesh by `turn` in its object space, locked normals with it, through
+    Freeze Transformations on a temporary parent: undoable, unlike om2 edits."""
+    holder = node + "|" + cmds.createNode("transform", name="gs_transfer_turn#", parent=node,
+                                          skipSelect=True).split("|")[-1]
+    name = shape.split("|")[-1]
+    cmds.parent(shape, holder, shape=True, relative=True)
+    rotation = om.MTransformationMatrix(turn).rotation()
+    cmds.setAttr(holder + ".rotate", *[_ui_degrees(a) for a in (rotation.x, rotation.y, rotation.z)])
+    cmds.makeIdentity(holder, apply=True, rotate=True, normal=0)
+    cmds.parent(holder + "|" + name, node, shape=True, relative=True)
+    cmds.delete(holder)
+
+
+def _set_local(node, matrix):
+    """Set the node's channels to `matrix`, with zero pivots and rotate axis."""
+    xform = om.MTransformationMatrix(matrix)
+    rotation = xform.rotation()
+    rotation.reorderIt(cmds.getAttr(node + ".rotateOrder"))
+    ui_length = om.MDistance(1.0, om.MDistance.kCentimeters).asUnits(om.MDistance.uiUnit())
+    cmds.setAttr(node + ".translate", *[v * ui_length for v in xform.translation(om.MSpace.kTransform)])
+    cmds.setAttr(node + ".rotate", *[_ui_degrees(a) for a in (rotation.x, rotation.y, rotation.z)])
+    cmds.setAttr(node + ".scale", *xform.scale(om.MSpace.kTransform))
+    cmds.setAttr(node + ".shear", *xform.shear(om.MSpace.kTransform))
+    cmds.setAttr(node + ".rotateAxis", 0, 0, 0)
+
+
+def _pivots(node):
+    """(rotate pivot, scale pivot) in object space, or None when there are none to keep."""
+    rotate_pivot = cmds.xform(node, query=True, objectSpace=True, rotatePivot=True)
+    scale_pivot = cmds.xform(node, query=True, objectSpace=True, scalePivot=True)
+    offsets = (list(cmds.getAttr(node + ".rotatePivotTranslate")[0])
+               + list(cmds.getAttr(node + ".scalePivotTranslate")[0]))
+    if any(abs(v) > 1e-9 for v in rotate_pivot + scale_pivot + offsets):
+        return rotate_pivot, scale_pivot
+    return None
+
+
+def turn_into_geometry(nodes, turn):
+    """
+    Move the import's axis turn off `nodes` (parents first) and into their meshes.
+
+    Each node's world matrix W becomes K*W, K = turn inverted, and its meshes and
+    pivots are turned by `turn` in object space: nothing moves in the scene, and
+    every node reads its source app's rotation in this scene's axes.
+    Returns (node, why) for each node left as it was.
+    """
+    inverse = turn.inverse()
+    worlds = {node: om.MMatrix(cmds.getAttr(node + ".worldMatrix[0]")) for node in nodes}
+    skipped = []
+    for node in nodes:
+        why = _why_not_turned(node)
+        if why:
+            skipped.append((node, why))
+            continue
+        pivots = _pivots(node)
+        if pivots:
+            cmds.xform(node, zeroTransformPivots=True)
+        for shape in cmds.listRelatives(node, shapes=True, fullPath=True, type="mesh") or []:
+            _turn_mesh(node, shape, turn)
+        parent_inverse = om.MMatrix(cmds.getAttr(node + ".parentInverseMatrix[0]"))
+        _set_local(node, inverse * worlds[node] * parent_inverse)
+        if pivots:
+            rotate_pivot, scale_pivot = (list(om.MPoint(p) * turn)[:3] for p in pivots)
+            cmds.xform(node, objectSpace=True, preserve=True,
+                       rotatePivot=rotate_pivot, scalePivot=scale_pivot)
+    return skipped
+
+
 def import_transfer(file_path, smoothing_groups, unlock_normals, add_as_new):
-    """Import a transfer file into the scene, as one undo step."""
+    """
+    Import a transfer file into the scene, as one undo step.
+
+    Returns (app, turned, skipped): the app that wrote it (None if unknown), how
+    many nodes had the axis turn moved into their geometry, and (node, why) for
+    those that kept it.
+    """
     if not os.path.isfile(file_path):
         raise TransferError("Nothing to import yet.")
+    app = source_app(file_path)
+    turn = axis_turn(app)
     cmds.undoInfo(openChunk=True, chunkName="gs_file_transfer_import")
     try:
+        before = local_matrices() if turn is not None else None
         gs_fbx.import_file(file_path, preset=FBX_PRESET, smoothing_groups=smoothing_groups,
                            unlock_normals=unlock_normals, add_as_new=add_as_new)
+        if turn is None:
+            return app, 0, []
+        nodes = imported_transforms(before)
+        skipped = turn_into_geometry(nodes, turn)
+        return app, len(nodes) - len(skipped), skipped
     finally:
         cmds.undoInfo(closeChunk=True)
 
@@ -574,7 +751,14 @@ class TransferTab(QtWidgets.QWidget):
         self._log.detail("FBX preset '{}': {}".format(FBX_PRESET, ", ".join(
             "{} {}".format(label, "on" if self._option(index) else "off")
             for index, (_key, label, _default, _tip) in enumerate(IMPORT_OPTIONS))))
-        import_transfer(path, self._option(0), self._option(1), self._option(2))
+        app, turned, skipped = import_transfer(path, self._option(0), self._option(1), self._option(2))
+        if turned:
+            self._log.detail("Axis turn from {} moved into the geometry of {} node(s)".format(app, turned))
+        if skipped:
+            for node, why in skipped:
+                print("[GS Pipeline] {}: {} kept its axis turn ({})".format(TOOL_NAME, node, why))
+            self._log("Some objects kept a 90° turn (locked, instanced or deformed). "
+                      "The Script Editor lists them.", "warn")
 
     def _export(self, path):
         self._log.detail("File: {}".format(path))

@@ -16,11 +16,11 @@ from ...common import (
     select_only,
     set_auto_smooth,
 )
-from .config import (INDIVIDUAL_MODE, LOCAL_DIR, LOCAL_DIR_INDIVIDUAL, LOCAL_STEM, FBXSettings,
-                     safe_file_name)
+from .config import (APP_UP_AXIS, INDIVIDUAL_MODE, LOCAL_DIR, LOCAL_DIR_INDIVIDUAL, LOCAL_STEM,
+                     FBXSettings, safe_file_name)
 from . import fbx_log
 from .smoothing_groups import fbx_supports_smoothing_groups
-from .source import source_file, write_source
+from .source import source_app, source_file, write_source
 
 
 # ---------------------------------------------------------------------------
@@ -111,19 +111,22 @@ def post_process_imported_objects(context, objects):
         elif legacy_auto_smooth():
             keep_imported_normals(meshes)
             fbx_log.log("  Blender 3.6: auto smooth angle set to 180 deg so the imported normals are kept")
-    # The steps above leave only the last mesh selected; put the whole import
-    # back, both for the artist and because transform_apply works on the selection.
+    # The steps above leave only the last mesh selected; select the whole import again.
     select_only(context, objects)
-    if FBXSettings.TRANSFORM['apply_transform_on_import'] and objects:
-        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-        fbx_log.log(f"  Rotation and scale applied on {len(objects)} object(s)")
 
 
 # ---------------------------------------------------------------------------
 # FBX calls
 # ---------------------------------------------------------------------------
 def import_fbx_with_settings(filepath, context):
-    settings = dict(FBXSettings.IMPORT, global_scale=calculate_import_scale(context))
+    app = source_app(filepath)
+    # Bake only a Y-up app's file: it puts each object's own rotation in the file, and
+    # baking keeps it. A Z-up app's turn is undone by the plain import.
+    bake = APP_UP_AXIS.get(app, "z") == "y"
+    fbx_log.log(f"  Written by {app or 'an unknown app'}: axis conversion "
+                f"{'baked into the mesh' if bake else 'left to the importer'}")
+    settings = dict(FBXSettings.IMPORT, global_scale=calculate_import_scale(context),
+                    bake_space_transform=bake)
     fbx_log.log_settings("FBX import", bpy.ops.import_scene.fbx, settings)
     started = time.time()
     bpy.ops.import_scene.fbx(filepath=filepath, **settings)

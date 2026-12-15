@@ -43,8 +43,8 @@ def write_source(fbx_path, scene):
         json.dump(data, handle)
 
 
-def read_source(fbx_path, fbx_mtime):
-    """'Maya 2026 \u00b7 centimeter', 'Blender 4.5.3 \u00b7 meter'..., or None when unknown.
+def read_source_data(fbx_path, fbx_mtime):
+    """The .json's contents, or None when it is missing, unreadable or older than its FBX.
     File system only (worker-thread safe)."""
     path = source_file(fbx_path)
     try:
@@ -52,12 +52,27 @@ def read_source(fbx_path, fbx_mtime):
             return None
         with open(path, "r", encoding="utf-8") as handle:
             data = json.load(handle)
-        name = " ".join(str(data[key]) for key in ("app", "version") if data.get(key))
-        if name and data.get("unit"):
-            name += u" \u00b7 " + str(data["unit"])
-        return name or None
-    except (OSError, ValueError, TypeError, AttributeError):
+    except (OSError, ValueError):
         return None
+    return data if isinstance(data, dict) else None
+
+
+def read_source(fbx_path, fbx_mtime):
+    """'Maya 2026 \u00b7 centimeter', 'Blender 4.5.3 \u00b7 meter'..., or None when unknown."""
+    data = read_source_data(fbx_path, fbx_mtime) or {}
+    name = " ".join(str(data[key]) for key in ("app", "version") if data.get(key))
+    if name and data.get("unit"):
+        name += u" \u00b7 " + str(data["unit"])
+    return name or None
+
+
+def source_app(fbx_path):
+    """'Maya', 'Blender', '3ds Max', or None when unknown."""
+    try:
+        data = read_source_data(fbx_path, os.path.getmtime(fbx_path))
+    except OSError:
+        return None
+    return str(data["app"]) if data and data.get("app") else None
 
 
 def show_in_explorer(path):

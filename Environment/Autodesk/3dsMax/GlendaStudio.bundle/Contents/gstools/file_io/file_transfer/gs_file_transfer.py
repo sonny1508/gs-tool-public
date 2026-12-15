@@ -271,6 +271,8 @@ def import_fbx(path, smoothing_groups):
     rt.pluginManager.loadClass(rt.FBXIMP)
     before = _read_params(rt.FBXImporterGetParam, _IMPORT_PARAMS)
     rt.FBXImporterSetParam("Mode", rt.Name("create"))
+    rt.FBXImporterSetParam("AxisConversion", True)
+    rt.FBXImporterSetParam("UpAxis", "Z")
     rt.FBXImporterSetParam("SmoothingGroups", bool(smoothing_groups))
     rt.FBXImporterSetParam("ScaleFactor", 1.0 / float(rt.units.SystemScale))
     rt.FBXImporterSetParam("ConvertUnit", _UNIT_CODES.get(kind, "cm"))
@@ -279,6 +281,8 @@ def import_fbx(path, smoothing_groups):
     _log_params("FBX import", before, _read_params(rt.FBXImporterGetParam, _IMPORT_PARAMS))
     _log("  Scene units: {} (system scale {})".format(kind, rt.units.SystemScale))
 
+    app = source_app(path)
+    before = {node.inode.handle for node in rt.objects}
     log_sizes = _fbx_log_files("imp")
     started = time.time()
     ok = rt.importFile(path, rt.Name("noPrompt"), using=rt.FBXIMP)
@@ -286,7 +290,61 @@ def import_fbx(path, smoothing_groups):
     _log_fbx_plugin_log("imp", log_sizes)
     if not ok:
         raise TransferError("Max couldn't import {}.".format(path))
+    if APP_UP_AXIS.get(app) == "y":
+        nodes = sorted((node for node in rt.objects if node.inode.handle not in before), key=_depth)
+        turn_into_geometry(nodes)
+        _log("  Axis turn from {} (Y-up) moved into the geometry of {} node(s)".format(app, len(nodes)))
+    else:
+        _log("  Written by {}: no axis turn to move".format(app or "an unknown app"))
     return True
+
+
+# ---------------------------------------------------------------------------
+# Axes
+# ---------------------------------------------------------------------------
+# The FBX importer turns a Y-up file into Max's Z-up by rotating each root object,
+# so a Maya file's roots land with a 90 deg X and its rotations read in Maya's axes.
+# After import that turn goes into each node's object offset: nothing moves, and
+# every node reads its Maya rotation in Max's axes. Blender's files need nothing:
+# its exporter's turn on the roots is the one the importer turns back.
+
+# The up axis of each app that writes transfer files (its .json's "app"). Same table
+# in the Maya and Blender tools.
+APP_UP_AXIS = {"Maya": "y", "Blender": "z", "3ds Max": "z"}
+
+# Each node's world matrix W becomes K * W, K = the importer's Y-up -> Z-up turn
+# inverted, and its object offset takes the difference, so the geometry stays put.
+_TURN_SCRIPT = """
+fn gsFileTransferTurn nodes = (
+    local k = matrix3 [1,0,0] [0,0,-1] [0,1,0] [0,0,0]
+    local worlds = for n in nodes collect n.transform
+    local geometry = for n in nodes collect n.objectTransform
+    for i = 1 to nodes.count do (
+        local n = nodes[i]
+        n.transform = k * worlds[i]
+        local offset = geometry[i] * inverse n.transform
+        n.objectOffsetPos = offset.translationPart
+        n.objectOffsetRot = offset.rotationPart
+        n.objectOffsetScale = offset.scalePart
+    )
+    ok
+)
+"""
+
+
+def _depth(node):
+    depth = 0
+    while node.parent is not None:
+        node = node.parent
+        depth += 1
+    return depth
+
+
+def turn_into_geometry(nodes):
+    """Move the importer's axis turn off `nodes` (parents first) into their object offsets."""
+    if nodes:
+        rt.execute(_TURN_SCRIPT)
+        rt.gsFileTransferTurn(nodes)
 
 
 def import_folder(directory, smoothing_groups):
@@ -307,9 +365,12 @@ def _exportable(node):
 
 
 def _set_export_params():
+    """Z-up, like Max itself, so no axis conversion lands on the root objects: Blender
+    receives each object's own rotation. Maya's importer converts the file to Y-up."""
     rt.pluginManager.loadClass(rt.FBXEXP)
     before = _read_params(rt.FBXExporterGetParam, _EXPORT_PARAMS)
-    for name, value in (("Animation", False),
+    for name, value in (("UpAxis", "Z"),
+                        ("Animation", False),
                         ("SmoothingGroups", True),
                         ("SmoothMeshExport", False),
                         ("Shape", False),
@@ -443,20 +504,35 @@ def write_source(fbx_path):
         json.dump({"app": "3ds Max", "version": max_version(), "unit": max_unit()}, fh)
 
 
-def read_source(fbx_path, fbx_mtime):
-    """'Maya 2026 \u00b7 centimeter', 'Blender 4.5.3 \u00b7 meter'..., or None when unknown."""
+def read_source_data(fbx_path, fbx_mtime):
+    """The .json's contents, or None when it is missing, unreadable or older than its FBX."""
     path = source_file(fbx_path)
     try:
         if os.path.getmtime(path) + SOURCE_SLACK < fbx_mtime:
             return None
         with open(path, "r", encoding="utf-8") as fh:
             data = json.load(fh)
-        name = " ".join(str(data[key]) for key in ("app", "version") if data.get(key))
-        if name and data.get("unit"):
-            name += u" \u00b7 " + str(data["unit"])
-        return name or None
-    except (OSError, ValueError, TypeError, AttributeError):
+    except (OSError, ValueError):
         return None
+    return data if isinstance(data, dict) else None
+
+
+def read_source(fbx_path, fbx_mtime):
+    """'Maya 2026 \u00b7 centimeter', 'Blender 4.5.3 \u00b7 meter'..., or None when unknown."""
+    data = read_source_data(fbx_path, fbx_mtime) or {}
+    name = " ".join(str(data[key]) for key in ("app", "version") if data.get(key))
+    if name and data.get("unit"):
+        name += u" \u00b7 " + str(data["unit"])
+    return name or None
+
+
+def source_app(fbx_path):
+    """'Maya', 'Blender', '3ds Max', or None when unknown."""
+    try:
+        data = read_source_data(fbx_path, os.path.getmtime(fbx_path))
+    except OSError:
+        return None
+    return str(data["app"]) if data and data.get("app") else None
 
 
 def file_info(path):

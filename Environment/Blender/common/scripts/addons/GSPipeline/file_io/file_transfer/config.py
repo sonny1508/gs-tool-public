@@ -72,6 +72,8 @@ class FBXSettings:
         'apply_unit_scale': True,
         'apply_scale_options': 'FBX_SCALE_ALL',
         'use_space_transform': True,
+        # Unbaked: the root objects carry the Z-up -> Y-up turn, which Max's importer and
+        # Blender's turn back, and Maya's import takes off (APP_UP_AXIS).
         'bake_space_transform': False,
         'object_types': {'MESH', 'EMPTY'},  # empties carry the hierarchy; narrowed to meshes by Mesh Only
         'use_mesh_modifiers': True,
@@ -107,9 +109,16 @@ class FBXSettings:
     }
 
     TRANSFORM = {
-        'apply_transform_on_import': True,
         'apply_transform_on_export': True,
     }
+
+
+# The up axis of each app that writes transfer files (its .json's "app"). Exporters
+# put the turn between the app's axes and the file's on the root objects, so an
+# importer in an app with the same up axis turns it back by itself. From a Y-up app
+# the import bakes the conversion into the mesh instead. Same table in the Maya and
+# 3ds Max tools.
+APP_UP_AXIS = {"Maya": "y", "Blender": "z", "3ds Max": "z"}
 
 
 # ---------------------------------------------------------------------------
