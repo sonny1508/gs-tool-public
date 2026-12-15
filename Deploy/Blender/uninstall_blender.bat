@@ -3,7 +3,7 @@
 :: version folder this tree deploys (3.6, 4.5, ...), the add-ons, startup scripts and config
 :: files its installer copies. Read from this tree, so a new add-on needs nothing here.
 :: Blender's preferences keep the GSTools_Common script folder and the enabled add-ons;
-:: with their files gone Blender skips them. install_local.bat puts the tools back.
+:: with their files gone Blender skips them. install_blender.bat puts the tools back.
 :: %LOCALAPPDATA%\GSApplication\GSPipeline stays: Maya and 3ds Max use it too.
 setlocal
 set "REMOVE=%~dp0..\_core\remove.bat"

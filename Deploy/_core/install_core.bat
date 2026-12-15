@@ -1,8 +1,8 @@
 @echo off
 :: ============================================================================
-::  install_core.bat  -  shared installer used by every per-DCC install_local.bat
+::  install_core.bat  -  shared installer used by every per-DCC install_<dcc>.bat
 ::
-::  Each DCC's install_local.bat is a thin wrapper that just calls this with:
+::  Each DCC's install_<dcc>.bat is a thin wrapper that just calls this with:
 ::      call "<path>\install_core.bat" "<source subpath>" "<destination>" [mirror]
 ::  e.g.
 ::      call "...\_core\install_core.bat" "Environment\Blender" "%APPDATA%\Blender Foundation\Blender"

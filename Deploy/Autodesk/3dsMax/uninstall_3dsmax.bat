@@ -2,7 +2,7 @@
 :: Removes GSTools from every 3ds Max version, for this user: the bundles, the vendor copies
 :: gs_vendor_setup.ms makes, the GSPipeline hotkey set, the tool preferences, the GSTools menu
 :: Max 2023-2024 saved, and what the old per-version installer left behind.
-:: install_local.bat puts the tools back. %LOCALAPPDATA%\GSApplication\GSPipeline stays:
+:: install_3dsmax.bat puts the tools back. %LOCALAPPDATA%\GSApplication\GSPipeline stays:
 :: Maya and Blender use it too.
 setlocal
 set "REMOVE=%~dp0..\..\_core\remove.bat"

@@ -1,6 +1,6 @@
 @echo off
 :: Deletes each path given: a folder, a file or a wildcard. Prints what it removed.
-:: Used by the uninstall_local.bat wrappers. Exits 1 if anything could not be removed.
+:: Used by the uninstall_<dcc>.bat wrappers. Exits 1 if anything could not be removed.
 setlocal
 set "FAILED=0"
 

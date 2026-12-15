@@ -2,7 +2,7 @@
 :: Removes the studio's Maya tools for this user: Documents\maya\GlendaStudio, our files in
 :: modules\ and plug-ins\ (the ones this tree's installer copies), and the studio shelves
 :: Maya saved into each version's prefs, which would load again without their tools.
-:: install_local.bat puts the tools back. %LOCALAPPDATA%\GSApplication\GSPipeline stays:
+:: install_maya.bat puts the tools back. %LOCALAPPDATA%\GSApplication\GSPipeline stays:
 :: 3ds Max and Blender use it too.
 setlocal
 set "REMOVE=%~dp0..\..\_core\remove.bat"
