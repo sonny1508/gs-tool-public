@@ -1,7 +1,7 @@
 @echo off
-:: Local install - runs every per-DCC user installer in one go: each
-:: *_install_user.bat under Autodesk\, Blender\ and Adobe\, found by name, so a new
-:: DCC's wrapper is picked up without touching this file.
+:: Local install - runs every per-DCC installer in one go: each install_local.bat under
+:: Autodesk\, Blender\ and Adobe\, found by name, so a new DCC's installer is picked up
+:: without touching this file.
 ::
 :: Every installer copies from the tree it sits in (install_core walks up to the
 :: nearest folder holding Environment\). Run this from the share for the published
@@ -31,17 +31,18 @@ endlocal & exit /b %RESULT%
 :run_all
 :: %1 = a DCC family folder under Deploy\ (Autodesk, Blender, Adobe)
 if not exist "%~1\" exit /b 0
-for /r "%~1" %%F in (*_install_user.bat) do call :run_one "%%F"
+:: With a plain name, FOR /R yields it for every folder, so only the ones that exist run.
+for /r "%~1" %%F in (install_local.bat) do if exist "%%F" call :run_one "%%F"
 exit /b 0
 
 
 :run_one
 :: %1 = one per-DCC installer
 echo.
-echo === %~nx1
+echo === %~dp1
 call "%~1"
 if errorlevel 1 (
-    echo [FAILED] %~nx1
+    echo [FAILED] %~dp1
     set /a FAILED+=1
 )
 exit /b 0

@@ -35,14 +35,14 @@ installs into, so installing is a straight copy:
 On Windows, run `Deploy\install_local.bat` from a clone of this repo. It copies every
 application's folder into your user profile and closes when it's done. To install one
 application only, run its installer under `Deploy\`, for example
-`Deploy\Autodesk\Maya\maya_install_user.bat`.
+`Deploy\Autodesk\Maya\install_local.bat`.
 
 The installers only add and update files, with two exceptions: `Documents\maya\GlendaStudio`
 and 3ds Max's `ApplicationPlugins\GlendaStudio.bundle` are made exact copies of the repo's,
 so keep your own scripts somewhere else.
 
-To take the 3ds Max tools off again, close 3ds Max and run
-`Deploy\Autodesk\3dsMax\3dsmax_uninstall_user.bat`. It removes them from every 3ds Max version.
+To take the tools off again, close the applications and run `Deploy\uninstall_local.bat`, or
+one application's `uninstall_local.bat` (Maya, 3ds Max and Blender have one).
 
 Restart the application afterwards.
 
