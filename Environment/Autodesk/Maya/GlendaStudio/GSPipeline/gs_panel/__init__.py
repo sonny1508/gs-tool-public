@@ -50,7 +50,16 @@ def _categories():
     """The panel's categories in bar order. Each tool module has a GROUP."""
     from Files_IO import CATEGORY as FILE_IO
     from Tools import CATEGORY as TOOLS
-    return (TOOLS, FILE_IO)
+    categories = [TOOLS, FILE_IO]
+    try:
+        from gs_qc.panel import category as projects
+        projects = projects()
+    except Exception:
+        traceback.print_exc()
+        projects = None
+    if projects is not None:
+        categories.append(projects)
+    return tuple(categories)
 
 
 def _exists():
