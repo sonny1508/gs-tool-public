@@ -48,11 +48,13 @@ class Group(object):
 
 
 class Category(object):
-    """A top-level category, its groups in bar order."""
+    """A top-level category, its groups in bar order. `show_groups` keeps the group bar up even
+    with one group (Projects: the project's name)."""
 
-    def __init__(self, label, groups):
+    def __init__(self, label, groups, show_groups=False):
         self.label = label
         self.groups = tuple(groups)
+        self.show_groups = show_groups
 
 
 # ---------------------------------------------------------------------------
@@ -332,10 +334,11 @@ class NavBar(QtWidgets.QWidget):
         self._layout.setContentsMargins(4, 0, 4, 0)
         self._layout.setSpacing(0)
 
-    def set_items(self, labels, current):
+    def set_items(self, labels, current, always=False):
         self._current = current
         if labels == [button.text() for button in self._buttons]:
             self._buttons[current].setChecked(True)
+            self.setVisible(self._top or always or len(labels) > 1)
             return
         for button in self._buttons:
             self._group.removeButton(button)
@@ -358,7 +361,7 @@ class NavBar(QtWidgets.QWidget):
             self._layout.addWidget(button)
             self._buttons.append(button)
         # A bar with one entry says nothing, except the top one, which names where you are.
-        self.setVisible(self._top or len(labels) > 1)
+        self.setVisible(self._top or always or len(labels) > 1)
 
     def _on_clicked(self, index):
         if index != self._current:
@@ -497,7 +500,7 @@ class PipelinePanel(QtWidgets.QWidget):
         category = self._categories[c]
         group = category.groups[g]
         self._category_bar.set_items([item.label for item in self._categories], c)
-        self._group_bar.set_items([item.label for item in category.groups], g)
+        self._group_bar.set_items([item.label for item in category.groups], g, category.show_groups)
         self._tab_bar.set_items([item.label for item in group.tabs], t)
 
         if self._current in self._pages:
