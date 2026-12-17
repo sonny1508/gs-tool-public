@@ -5,11 +5,11 @@ modules/GlendaStudio.mod puts this folder on PYTHONPATH, and Maya runs every
 userSetup.py it finds on sys.path, so userSetup.py here calls run() at launch.
 
 The studio-only folder (studio/, left out of the public copy) is set up first,
-when it is deployed. The rest is queued with executeDeferred so it runs once the
-main window exists, in this order: the tool-window watch PureTool reopens tools
-with, studio plug-ins, GSTools menu, GSPipeline menu + shelf, the GS Pipeline panel
-(when it was open last session), studio shelves. Each is its own call, so one failing
-doesn't stop the others.
+when it is deployed, then the up-axis stamp on saves (gs_qc.stamp). The rest is
+queued with executeDeferred so it runs once the main window exists, in this order:
+the tool-window watch PureTool reopens tools with, studio plug-ins, GSTools menu,
+GSPipeline menu + shelf, the GS Pipeline panel (when it was open last session), studio
+shelves. Each is its own call, so one failing doesn't stop the others.
 
 Studio plug-ins are loaded here and set to autoload, rather than shipped in a
 pluginPrefs.mel, which Maya rewrites on exit. Our deferred call runs before
@@ -91,6 +91,11 @@ def _point_nitropoly_hotkeys():
     actions.register_hotkeys(create=False)
 
 
+def _stamp_saves():
+    from gs_qc import stamp
+    stamp.start()
+
+
 def _reopen_panel():
     import gs_panel
     gs_panel.reopen()
@@ -126,6 +131,7 @@ def run():
             sys.path.append(STUDIO_DIR)
         _guarded("Studio set-up", _run_studio)()
 
+    _guarded("Up-axis stamp", _stamp_saves)()
     maya.utils.executeDeferred(_guarded("Tool window watch", _watch_tool_windows))
     maya.utils.executeDeferred(_guarded("Studio plug-ins", _load_studio_plugins))
     maya.utils.executeDeferred(_guarded("GSTools", _boot_gstools))

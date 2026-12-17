@@ -6,7 +6,8 @@
 Opens each file of in.json (gs-qc-runner-in v1) without running script nodes or loading
 references, runs its checks, and rewrites out.json (gs-qc-runner-out v1) after every file, so a
 crash loses only the file being checked. Never saves. Contract: gs-quality-control contract/qc.md.
-The worker sets MAYA_SKIP_USERSETUP_PY and MAYA_MODULE_PATH, so only the studio's plug-ins load.
+The worker sets MAYA_SKIP_USERSETUP_PY and MAYA_MODULE_PATH, so only the studio's plug-ins load,
+and MAYA_DISABLE_CER, so a crash never leaves an error-report dialog on the QC machine.
 """
 
 import json
@@ -42,6 +43,15 @@ def main(in_path, out_path):
 
     import maya.standalone
     maya.standalone.initialize(name="python")
+    try:
+        _check_files(job, out_path)
+    finally:
+        # Leaving without this (os._exit included) crashes Maya on the way out: a crash dump
+        # and an error-report dialog per run (checked 2026-12-17, Maya 2026).
+        maya.standalone.uninitialize()
+
+
+def _check_files(job, out_path):
     import maya.cmds as cmds
     import gs_qc
 
@@ -70,4 +80,3 @@ def main(in_path, out_path):
 
 if __name__ == "__main__":
     main(sys.argv[1], sys.argv[2])
-    os._exit(0)  # skip mayapy's slow teardown; out.json is already written
