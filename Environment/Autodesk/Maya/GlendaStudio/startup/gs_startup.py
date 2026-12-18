@@ -41,12 +41,20 @@ STUDIO_PLUGINS = [
 _started = False
 
 
+def _studio_plugins(version):
+    names = [name for name, first, last in STUDIO_PLUGINS
+             if first <= version and (last is None or version <= last)]
+    try:
+        import gs_plugins  # studio/, when deployed
+    except ImportError:
+        return names
+    return names + gs_plugins.names(version)
+
+
 def _load_studio_plugins():
     version = cmds.about(apiVersion=True) // 10000
     was_modified = cmds.file(query=True, modified=True)
-    for name, first, last in STUDIO_PLUGINS:
-        if version < first or (last is not None and version > last):
-            continue
+    for name in _studio_plugins(version):
         if not cmds.pluginInfo(name, query=True, loaded=True):
             try:
                 cmds.loadPlugin(name, quiet=True)

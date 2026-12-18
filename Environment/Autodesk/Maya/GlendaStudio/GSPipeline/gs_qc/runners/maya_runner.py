@@ -6,8 +6,10 @@
 Opens each file of in.json (gs-qc-runner-in v1) without running script nodes or loading
 references, runs its checks, and rewrites out.json (gs-qc-runner-out v1) after every file, so a
 crash loses only the file being checked. Never saves. Contract: gs-quality-control contract/qc.md.
-The worker sets MAYA_SKIP_USERSETUP_PY and MAYA_MODULE_PATH, so only the studio's plug-ins load,
-and MAYA_DISABLE_CER, so a crash never leaves an error-report dialog on the QC machine.
+Before opening files it loads the studio-only plug-ins (studio/gs_plugins.py, when deployed), so
+a file saved with them (Arnold's settings) opens without errors. The worker sets
+MAYA_SKIP_USERSETUP_PY and MAYA_MODULE_PATH, so nothing else loads, and MAYA_DISABLE_CER, so a
+crash never leaves an error-report dialog on the QC machine.
 """
 
 import json
@@ -17,6 +19,7 @@ import sys
 import traceback
 
 GSPIPELINE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+STUDIO = os.path.join(os.path.dirname(GSPIPELINE), "studio")
 for folder in (os.path.join(GSPIPELINE, "_core"), GSPIPELINE):
     if folder not in sys.path:
         sys.path.insert(0, folder)
@@ -51,9 +54,23 @@ def main(in_path, out_path):
         maya.standalone.uninitialize()
 
 
+def _load_studio_plugins(cmds):
+    if not os.path.isfile(os.path.join(STUDIO, "gs_plugins.py")):
+        return
+    sys.path.insert(0, STUDIO)
+    import gs_plugins
+    for name in gs_plugins.names(cmds.about(apiVersion=True) // 10000):
+        try:
+            cmds.loadPlugin(name, quiet=True)
+        except RuntimeError as e:
+            print("Couldn't load {}: {}".format(name, e))
+
+
 def _check_files(job, out_path):
     import maya.cmds as cmds
     import gs_qc
+
+    _load_studio_plugins(cmds)
 
     out = {"format": "gs-qc-runner-out", "version": 1,
            "runtime": {"id": job["runtime"], "version": _version(cmds.about(installedVersion=True))},
