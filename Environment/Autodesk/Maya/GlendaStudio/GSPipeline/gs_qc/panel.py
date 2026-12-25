@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """GS Pipeline panel > Projects: a tab per project, a card per category, a "Check Step NN" button
-per step, and a Thumbnail button. A step checks the open scene against itself and every step before
+per step, and a Thumbnail button. A project that only has thumbnails is just that button. A step checks the open scene against itself and every step before
 it, with the same checks the QC machine runs; the result goes to the Log."""
 
 import os
@@ -40,6 +40,15 @@ def _builder(registry, project):
     return lambda log: ProjectTab(registry, project, log)
 
 
+def _drawn_here(category):
+    return any(r.startswith("maya") for r in category.get("thumbnail", {}).get("runtimes", ()))
+
+
+def _thumbnail_button(log, as_sheet):
+    from gs_thumbnail.button import ThumbnailButton     # studio-only, like the registry
+    return ThumbnailButton(log, as_sheet)
+
+
 def _number(step):
     return "{:02d}".format(step)
 
@@ -53,16 +62,21 @@ class ProjectTab(QtWidgets.QWidget):
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
-        for name, entry in registry["projects"][project]["categories"].items():
+        categories = registry["projects"][project]["categories"]
+        # Its categories are told apart by QC alone; the pictures are the same.
+        for as_sheet in sorted({e["thumbnail"]["layout"] == "sheet" for e in categories.values() if not e["steps"] and _drawn_here(e)}):
+            layout.addWidget(_thumbnail_button(log, as_sheet))
+        for name, entry in categories.items():
+            if not entry["steps"]:
+                continue
             card = Section(name, "qc_{}_{}".format(project, name))
             for step in entry["steps"]:
                 n = step["step"]
                 button = big_button("Check Step " + _number(n), "Step 01" if n == 1 else "Steps 01-" + _number(n))
                 button.clicked.connect(lambda *_args, c=name, n=n: self._check(c, n))
                 card.body_layout.addWidget(button)
-            if entry.get("thumbnail", {}).get("runtime", "").startswith("maya"):
-                from gs_thumbnail.button import ThumbnailButton     # studio-only, like the registry
-                card.body_layout.addWidget(ThumbnailButton(log, entry["thumbnail"]["layout"] == "sheet"))
+            if _drawn_here(entry):
+                card.body_layout.addWidget(_thumbnail_button(log, entry["thumbnail"]["layout"] == "sheet"))
             layout.addWidget(card)
 
     def _check(self, category_name, through):

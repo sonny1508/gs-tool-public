@@ -47,15 +47,16 @@ def registry_problems(registry):
     problems = []
     runtimes, checks = registry.get("runtimes", {}), registry.get("checks", {})
     for check_id, check in checks.items():
-        if check.get("runtime") not in runtimes:
-            problems.append("check {} has an unknown runtime".format(check_id))
+        if not runtimes.get(check.get("runtime"), {}).get("runner"):
+            problems.append("check {} has a runtime that runs no checks".format(check_id))
     for project, entry in registry.get("projects", {}).items():
         for category, cat in entry.get("categories", {}).items():
             thumbnail = cat.get("thumbnail")
-            if thumbnail and (not runtimes.get(thumbnail.get("runtime"), {}).get("thumbnail") or thumbnail.get("layout") not in LAYOUTS):
+            drawn_by = [runtimes.get(r, {}).get("thumbnail") for r in thumbnail.get("runtimes", [])] if thumbnail else [True]
+            if not drawn_by or not all(drawn_by) or (thumbnail and thumbnail.get("layout") not in LAYOUTS):
                 problems.append("{}/{}: bad thumbnail".format(project, category))
             numbers = [step.get("step") for step in cat.get("steps", [])]
-            if not numbers or numbers != list(range(1, len(numbers) + 1)):
+            if numbers != list(range(1, len(numbers) + 1)):
                 problems.append("{}/{}: steps must be 1, 2, 3, ... in order".format(project, category))
             seen = set()
             for step in cat.get("steps", []):
