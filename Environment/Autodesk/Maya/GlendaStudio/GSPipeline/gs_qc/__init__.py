@@ -16,6 +16,7 @@ REGISTRY_PATH = os.path.join(HERE, "registry.json")
 
 OUTCOMES = ("pass", "warning", "fail", "error")
 RULE_OUTCOMES = ("pass", "warning", "fail")
+LAYOUTS = ("sheet", "scene")        # variants side by side, or the scene as it stands
 
 
 class RegistryError(Exception):
@@ -50,6 +51,9 @@ def registry_problems(registry):
             problems.append("check {} has an unknown runtime".format(check_id))
     for project, entry in registry.get("projects", {}).items():
         for category, cat in entry.get("categories", {}).items():
+            thumbnail = cat.get("thumbnail")
+            if thumbnail and (not runtimes.get(thumbnail.get("runtime"), {}).get("thumbnail") or thumbnail.get("layout") not in LAYOUTS):
+                problems.append("{}/{}: bad thumbnail".format(project, category))
             numbers = [step.get("step") for step in cat.get("steps", [])]
             if not numbers or numbers != list(range(1, len(numbers) + 1)):
                 problems.append("{}/{}: steps must be 1, 2, 3, ... in order".format(project, category))

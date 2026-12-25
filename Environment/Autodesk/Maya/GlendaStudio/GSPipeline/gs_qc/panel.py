@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """GS Pipeline panel > Projects: a tab per project, a card per category, a "Check Step NN" button
-per step. A step checks the open scene against itself and every step before it, with the same
-checks the QC machine runs; the result goes to the Log."""
+per step, and a Thumbnail button. A step checks the open scene against itself and every step before
+it, with the same checks the QC machine runs; the result goes to the Log."""
 
 import os
 
@@ -60,6 +60,9 @@ class ProjectTab(QtWidgets.QWidget):
                 button = big_button("Check Step " + _number(n), "Step 01" if n == 1 else "Steps 01-" + _number(n))
                 button.clicked.connect(lambda *_args, c=name, n=n: self._check(c, n))
                 card.body_layout.addWidget(button)
+            if entry.get("thumbnail", {}).get("runtime", "").startswith("maya"):
+                from gs_thumbnail.button import ThumbnailButton     # studio-only, like the registry
+                card.body_layout.addWidget(ThumbnailButton(log, entry["thumbnail"]["layout"] == "sheet"))
             layout.addWidget(card)
 
     def _check(self, category_name, through):
