@@ -18,7 +18,7 @@ from ...common import (
 )
 from .config import (APP_UP_AXIS, INDIVIDUAL_MODE, LOCAL_DIR, LOCAL_DIR_INDIVIDUAL, LOCAL_STEM,
                      FBXSettings, safe_file_name)
-from . import fbx_log
+from . import fbx_log, pivot_offsets
 from .smoothing_groups import fbx_supports_smoothing_groups
 from .source import source_app, source_file, write_source
 
@@ -129,8 +129,12 @@ def import_fbx_with_settings(filepath, context):
                     bake_space_transform=bake)
     fbx_log.log_settings("FBX import", bpy.ops.import_scene.fbx, settings)
     started = time.time()
-    bpy.ops.import_scene.fbx(filepath=filepath, **settings)
+    with pivot_offsets.taken_off_nodes() as nodes:
+        bpy.ops.import_scene.fbx(filepath=filepath, **settings)
     fbx_log.log(f"  import_scene.fbx finished in {time.time() - started:.2f}s")
+    offsets = pivot_offsets.move_into_meshes(nodes)
+    if offsets:
+        fbx_log.log(f"  Pivot offsets: {offsets} object(s) had one, kept off their children")
 
 
 def export_fbx_with_settings(filepath, context):
